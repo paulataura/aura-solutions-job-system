@@ -1,0 +1,951 @@
+{
+ "c982d9a7-1636-4efa-96e7-3d9e6a8d55a6": [
+  {
+   "id": "sb",
+   "title": "Before you go",
+   "where": "brief",
+   "items": [
+    {
+     "id": "sb1",
+     "type": "choice",
+     "label": "Number of pumps",
+     "options": [
+      "1",
+      "2",
+      "3"
+     ]
+    },
+    {
+     "id": "sb2",
+     "type": "text",
+     "label": "Pump make / model"
+    },
+    {
+     "id": "sb3",
+     "type": "text",
+     "label": "Access, keys and codes"
+    },
+    {
+     "id": "sb4",
+     "type": "text",
+     "label": "Take to site"
+    }
+   ]
+  },
+  {
+   "id": "sp1",
+   "title": "Pump 1",
+   "where": "site",
+   "items": [
+    {
+     "id": "p1c1",
+     "type": "check",
+     "label": "Pump 1 down on manual"
+    },
+    {
+     "id": "p1c2",
+     "type": "check",
+     "label": "Pump 1 check valve operation"
+    },
+    {
+     "id": "p1c3",
+     "type": "check",
+     "label": "Pump 1 check pipework for leaks"
+    },
+    {
+     "id": "p1c4",
+     "type": "check",
+     "label": "Pump 1 check control panel"
+    },
+    {
+     "id": "p1c5",
+     "type": "check",
+     "label": "Pump 1 check panel bulbs"
+    },
+    {
+     "id": "p1c6",
+     "type": "check",
+     "label": "Pump 1 check condition of guide rails and lifting chains"
+    },
+    {
+     "id": "p1a1",
+     "type": "reading",
+     "unit": "A",
+     "label": "Pump 1 amps – L1"
+    },
+    {
+     "id": "p1a2",
+     "type": "reading",
+     "unit": "A",
+     "label": "Pump 1 amps – L2"
+    },
+    {
+     "id": "p1a3",
+     "type": "reading",
+     "unit": "A",
+     "label": "Pump 1 amps – L3"
+    },
+    {
+     "id": "p1m",
+     "type": "reading",
+     "unit": "MΩ",
+     "label": "Pump 1 megger test windings",
+     "warn_below": 2,
+     "fail_below": 1
+    },
+    {
+     "id": "p1h",
+     "type": "reading",
+     "unit": "hrs",
+     "label": "Pump 1 hours run"
+    }
+   ]
+  },
+  {
+   "id": "sp2",
+   "title": "Pump 2",
+   "where": "site",
+   "items": [
+    {
+     "id": "p2c1",
+     "type": "check",
+     "label": "Pump 2 down on manual"
+    },
+    {
+     "id": "p2c2",
+     "type": "check",
+     "label": "Pump 2 check valve operation"
+    },
+    {
+     "id": "p2c3",
+     "type": "check",
+     "label": "Pump 2 check pipework for leaks"
+    },
+    {
+     "id": "p2c4",
+     "type": "check",
+     "label": "Pump 2 check control panel"
+    },
+    {
+     "id": "p2c5",
+     "type": "check",
+     "label": "Pump 2 check panel bulbs"
+    },
+    {
+     "id": "p2c6",
+     "type": "check",
+     "label": "Pump 2 check condition of guide rails and lifting chains"
+    },
+    {
+     "id": "p2a1",
+     "type": "reading",
+     "unit": "A",
+     "label": "Pump 2 amps – L1"
+    },
+    {
+     "id": "p2a2",
+     "type": "reading",
+     "unit": "A",
+     "label": "Pump 2 amps – L2"
+    },
+    {
+     "id": "p2a3",
+     "type": "reading",
+     "unit": "A",
+     "label": "Pump 2 amps – L3"
+    },
+    {
+     "id": "p2m",
+     "type": "reading",
+     "unit": "MΩ",
+     "label": "Pump 2 megger test windings",
+     "warn_below": 2,
+     "fail_below": 1
+    },
+    {
+     "id": "p2h",
+     "type": "reading",
+     "unit": "hrs",
+     "label": "Pump 2 hours run"
+    }
+   ],
+   "show_if": {
+    "item": "sb1",
+    "not": [
+     "1"
+    ]
+   }
+  },
+  {
+   "id": "sp3",
+   "title": "Pump 3",
+   "where": "site",
+   "items": [
+    {
+     "id": "p3c1",
+     "type": "check",
+     "label": "Pump 3 down on manual"
+    },
+    {
+     "id": "p3c2",
+     "type": "check",
+     "label": "Pump 3 check valve operation"
+    },
+    {
+     "id": "p3c3",
+     "type": "check",
+     "label": "Pump 3 check pipework for leaks"
+    },
+    {
+     "id": "p3c4",
+     "type": "check",
+     "label": "Pump 3 check control panel"
+    },
+    {
+     "id": "p3c5",
+     "type": "check",
+     "label": "Pump 3 check panel bulbs"
+    },
+    {
+     "id": "p3c6",
+     "type": "check",
+     "label": "Pump 3 check condition of guide rails and lifting chains"
+    },
+    {
+     "id": "p3a1",
+     "type": "reading",
+     "unit": "A",
+     "label": "Pump 3 amps – L1"
+    },
+    {
+     "id": "p3a2",
+     "type": "reading",
+     "unit": "A",
+     "label": "Pump 3 amps – L2"
+    },
+    {
+     "id": "p3a3",
+     "type": "reading",
+     "unit": "A",
+     "label": "Pump 3 amps – L3"
+    },
+    {
+     "id": "p3m",
+     "type": "reading",
+     "unit": "MΩ",
+     "label": "Pump 3 megger test windings",
+     "warn_below": 2,
+     "fail_below": 1
+    },
+    {
+     "id": "p3h",
+     "type": "reading",
+     "unit": "hrs",
+     "label": "Pump 3 hours run"
+    }
+   ],
+   "show_if": {
+    "item": "sb1",
+    "in": [
+     "3"
+    ]
+   }
+  },
+  {
+   "id": "sst",
+   "title": "Chamber and station",
+   "where": "site",
+   "items": [
+    {
+     "id": "st0",
+     "type": "reading",
+     "unit": "kWh",
+     "label": "Electricity meter reading"
+    },
+    {
+     "id": "st1",
+     "type": "check",
+     "label": "Clean floats"
+    },
+    {
+     "id": "st2",
+     "type": "check",
+     "label": "Check float operation"
+    },
+    {
+     "id": "st3",
+     "type": "check",
+     "label": "Check high level alarm"
+    },
+    {
+     "id": "st4",
+     "type": "check",
+     "label": "Condition of wet well / valve chest"
+    },
+    {
+     "id": "st5",
+     "type": "check",
+     "label": "Condition of access covers"
+    },
+    {
+     "id": "st6",
+     "type": "check",
+     "label": "Condition of kiosk"
+    },
+    {
+     "id": "st7",
+     "type": "check",
+     "label": "Check locks"
+    },
+    {
+     "id": "st8",
+     "type": "check",
+     "label": "General condition of pumping station area"
+    },
+    {
+     "id": "st9",
+     "type": "check",
+     "label": "Ensure system reset and left in auto"
+    },
+    {
+     "id": "st10",
+     "type": "check",
+     "label": "Cross-check with telemetry"
+    }
+   ]
+  },
+  {
+   "id": "sfd",
+   "title": "Findings",
+   "where": "site",
+   "items": [
+    {
+     "id": "fd1",
+     "type": "yesno",
+     "label": "Any defects found?"
+    },
+    {
+     "id": "fd2",
+     "type": "text",
+     "label": "Notes and findings"
+    },
+    {
+     "id": "fd3",
+     "type": "photo",
+     "label": "Photos"
+    },
+    {
+     "id": "fd4",
+     "type": "choice",
+     "label": "Station left",
+     "options": [
+      "Working normally",
+      "Working – defects noted",
+      "Not working – further works needed"
+     ]
+    },
+    {
+     "id": "fd5",
+     "type": "text",
+     "label": "Recommendations / further works"
+    }
+   ]
+  }
+ ],
+ "be335b8b-8d90-4dd2-a37e-8fdc0d6dc0a7": [
+  {
+   "id": "sb",
+   "title": "Before you go",
+   "where": "brief",
+   "items": [
+    {
+     "id": "sb1",
+     "type": "choice",
+     "label": "Number of pumps",
+     "options": [
+      "1",
+      "2",
+      "3"
+     ]
+    },
+    {
+     "id": "sb2",
+     "type": "text",
+     "label": "Pump make / model"
+    },
+    {
+     "id": "sb3",
+     "type": "text",
+     "label": "Access, keys and codes"
+    },
+    {
+     "id": "sb4",
+     "type": "text",
+     "label": "Take to site"
+    }
+   ]
+  },
+  {
+   "id": "sic",
+   "title": "Initial cleaning",
+   "where": "site",
+   "items": [
+    {
+     "id": "ic1",
+     "type": "check",
+     "label": "Full cleanse of all wet wells / chambers in the compound"
+    },
+    {
+     "id": "ic2",
+     "type": "check",
+     "label": "Remove all FOG, rag and foreign objects"
+    },
+    {
+     "id": "ic3",
+     "type": "reading",
+     "unit": "tonnes",
+     "label": "Waste removed"
+    }
+   ]
+  },
+  {
+   "id": "sp1",
+   "title": "Pump 1",
+   "where": "site",
+   "items": [
+    {
+     "id": "p1c1",
+     "type": "check",
+     "label": "Pump 1 down on manual"
+    },
+    {
+     "id": "p1c2",
+     "type": "check",
+     "label": "Pump 1 check valve operation"
+    },
+    {
+     "id": "p1c3",
+     "type": "check",
+     "label": "Pump 1 check pipework for leaks"
+    },
+    {
+     "id": "p1c4",
+     "type": "check",
+     "label": "Pump 1 check control panel"
+    },
+    {
+     "id": "p1c5",
+     "type": "check",
+     "label": "Pump 1 check panel bulbs"
+    },
+    {
+     "id": "p1c6",
+     "type": "check",
+     "label": "Pump 1 check overloads and fuses"
+    },
+    {
+     "id": "p1c7",
+     "type": "check",
+     "label": "Pump 1 check condition of motor cables"
+    },
+    {
+     "id": "p1c8",
+     "type": "check",
+     "label": "Pump 1 check condition of guide rails and lifting chains"
+    },
+    {
+     "id": "p1c9",
+     "type": "check",
+     "label": "Pump 1 check impeller / cutter wear"
+    },
+    {
+     "id": "p1c10",
+     "type": "check",
+     "label": "Pump 1 check volute"
+    },
+    {
+     "id": "p1c11",
+     "type": "check",
+     "label": "Pump 1 check seal oil condition and level"
+    },
+    {
+     "id": "p1c12",
+     "type": "check",
+     "label": "Pump 1 check bearings"
+    },
+    {
+     "id": "p1a1",
+     "type": "reading",
+     "unit": "A",
+     "label": "Pump 1 amps – L1"
+    },
+    {
+     "id": "p1a2",
+     "type": "reading",
+     "unit": "A",
+     "label": "Pump 1 amps – L2"
+    },
+    {
+     "id": "p1a3",
+     "type": "reading",
+     "unit": "A",
+     "label": "Pump 1 amps – L3"
+    },
+    {
+     "id": "p1m",
+     "type": "reading",
+     "unit": "MΩ",
+     "label": "Pump 1 megger test windings",
+     "warn_below": 2,
+     "fail_below": 1
+    },
+    {
+     "id": "p1h",
+     "type": "reading",
+     "unit": "hrs",
+     "label": "Pump 1 hours run"
+    }
+   ]
+  },
+  {
+   "id": "sp2",
+   "title": "Pump 2",
+   "where": "site",
+   "items": [
+    {
+     "id": "p2c1",
+     "type": "check",
+     "label": "Pump 2 down on manual"
+    },
+    {
+     "id": "p2c2",
+     "type": "check",
+     "label": "Pump 2 check valve operation"
+    },
+    {
+     "id": "p2c3",
+     "type": "check",
+     "label": "Pump 2 check pipework for leaks"
+    },
+    {
+     "id": "p2c4",
+     "type": "check",
+     "label": "Pump 2 check control panel"
+    },
+    {
+     "id": "p2c5",
+     "type": "check",
+     "label": "Pump 2 check panel bulbs"
+    },
+    {
+     "id": "p2c6",
+     "type": "check",
+     "label": "Pump 2 check overloads and fuses"
+    },
+    {
+     "id": "p2c7",
+     "type": "check",
+     "label": "Pump 2 check condition of motor cables"
+    },
+    {
+     "id": "p2c8",
+     "type": "check",
+     "label": "Pump 2 check condition of guide rails and lifting chains"
+    },
+    {
+     "id": "p2c9",
+     "type": "check",
+     "label": "Pump 2 check impeller / cutter wear"
+    },
+    {
+     "id": "p2c10",
+     "type": "check",
+     "label": "Pump 2 check volute"
+    },
+    {
+     "id": "p2c11",
+     "type": "check",
+     "label": "Pump 2 check seal oil condition and level"
+    },
+    {
+     "id": "p2c12",
+     "type": "check",
+     "label": "Pump 2 check bearings"
+    },
+    {
+     "id": "p2a1",
+     "type": "reading",
+     "unit": "A",
+     "label": "Pump 2 amps – L1"
+    },
+    {
+     "id": "p2a2",
+     "type": "reading",
+     "unit": "A",
+     "label": "Pump 2 amps – L2"
+    },
+    {
+     "id": "p2a3",
+     "type": "reading",
+     "unit": "A",
+     "label": "Pump 2 amps – L3"
+    },
+    {
+     "id": "p2m",
+     "type": "reading",
+     "unit": "MΩ",
+     "label": "Pump 2 megger test windings",
+     "warn_below": 2,
+     "fail_below": 1
+    },
+    {
+     "id": "p2h",
+     "type": "reading",
+     "unit": "hrs",
+     "label": "Pump 2 hours run"
+    }
+   ],
+   "show_if": {
+    "item": "sb1",
+    "not": [
+     "1"
+    ]
+   }
+  },
+  {
+   "id": "sp3",
+   "title": "Pump 3",
+   "where": "site",
+   "items": [
+    {
+     "id": "p3c1",
+     "type": "check",
+     "label": "Pump 3 down on manual"
+    },
+    {
+     "id": "p3c2",
+     "type": "check",
+     "label": "Pump 3 check valve operation"
+    },
+    {
+     "id": "p3c3",
+     "type": "check",
+     "label": "Pump 3 check pipework for leaks"
+    },
+    {
+     "id": "p3c4",
+     "type": "check",
+     "label": "Pump 3 check control panel"
+    },
+    {
+     "id": "p3c5",
+     "type": "check",
+     "label": "Pump 3 check panel bulbs"
+    },
+    {
+     "id": "p3c6",
+     "type": "check",
+     "label": "Pump 3 check overloads and fuses"
+    },
+    {
+     "id": "p3c7",
+     "type": "check",
+     "label": "Pump 3 check condition of motor cables"
+    },
+    {
+     "id": "p3c8",
+     "type": "check",
+     "label": "Pump 3 check condition of guide rails and lifting chains"
+    },
+    {
+     "id": "p3c9",
+     "type": "check",
+     "label": "Pump 3 check impeller / cutter wear"
+    },
+    {
+     "id": "p3c10",
+     "type": "check",
+     "label": "Pump 3 check volute"
+    },
+    {
+     "id": "p3c11",
+     "type": "check",
+     "label": "Pump 3 check seal oil condition and level"
+    },
+    {
+     "id": "p3c12",
+     "type": "check",
+     "label": "Pump 3 check bearings"
+    },
+    {
+     "id": "p3a1",
+     "type": "reading",
+     "unit": "A",
+     "label": "Pump 3 amps – L1"
+    },
+    {
+     "id": "p3a2",
+     "type": "reading",
+     "unit": "A",
+     "label": "Pump 3 amps – L2"
+    },
+    {
+     "id": "p3a3",
+     "type": "reading",
+     "unit": "A",
+     "label": "Pump 3 amps – L3"
+    },
+    {
+     "id": "p3m",
+     "type": "reading",
+     "unit": "MΩ",
+     "label": "Pump 3 megger test windings",
+     "warn_below": 2,
+     "fail_below": 1
+    },
+    {
+     "id": "p3h",
+     "type": "reading",
+     "unit": "hrs",
+     "label": "Pump 3 hours run"
+    }
+   ],
+   "show_if": {
+    "item": "sb1",
+    "in": [
+     "3"
+    ]
+   }
+  },
+  {
+   "id": "sst",
+   "title": "Chamber and station",
+   "where": "site",
+   "items": [
+    {
+     "id": "st0",
+     "type": "reading",
+     "unit": "kWh",
+     "label": "Electricity meter reading"
+    },
+    {
+     "id": "st1",
+     "type": "check",
+     "label": "Clean floats"
+    },
+    {
+     "id": "st2",
+     "type": "check",
+     "label": "Check float operation"
+    },
+    {
+     "id": "st3",
+     "type": "check",
+     "label": "Check high level alarm"
+    },
+    {
+     "id": "st4",
+     "type": "check",
+     "label": "Condition of wet well / valve chest"
+    },
+    {
+     "id": "st5",
+     "type": "check",
+     "label": "Condition of access covers"
+    },
+    {
+     "id": "st6",
+     "type": "check",
+     "label": "Inspect earthing system"
+    },
+    {
+     "id": "st7",
+     "type": "check",
+     "label": "Condition of kiosk"
+    },
+    {
+     "id": "st8",
+     "type": "check",
+     "label": "Check heaters and lights"
+    },
+    {
+     "id": "st9",
+     "type": "check",
+     "label": "Check locks"
+    },
+    {
+     "id": "st10",
+     "type": "check",
+     "label": "General condition of pumping station area"
+    },
+    {
+     "id": "st11",
+     "type": "check",
+     "label": "Ensure system reset and left in auto"
+    },
+    {
+     "id": "st12",
+     "type": "check",
+     "label": "Cross-check with telemetry"
+    }
+   ]
+  },
+  {
+   "id": "sfd",
+   "title": "Findings",
+   "where": "site",
+   "items": [
+    {
+     "id": "fd1",
+     "type": "yesno",
+     "label": "Any defects found?"
+    },
+    {
+     "id": "fd2",
+     "type": "text",
+     "label": "Notes and findings"
+    },
+    {
+     "id": "fd3",
+     "type": "photo",
+     "label": "Photos"
+    },
+    {
+     "id": "fd4",
+     "type": "choice",
+     "label": "Station left",
+     "options": [
+      "Working normally",
+      "Working – defects noted",
+      "Not working – further works needed"
+     ]
+    },
+    {
+     "id": "fd5",
+     "type": "text",
+     "label": "Recommendations / further works"
+    }
+   ]
+  }
+ ],
+ "9bdd69ea-810c-453d-8cb9-2666aec3c811": [
+  {
+   "id": "sb",
+   "title": "Before you go",
+   "where": "brief",
+   "items": [
+    {
+     "id": "sb3",
+     "type": "text",
+     "label": "Access, keys and codes"
+    },
+    {
+     "id": "sb4",
+     "type": "text",
+     "label": "Take to site"
+    }
+   ]
+  },
+  {
+   "id": "sca",
+   "title": "On arrival",
+   "where": "site",
+   "items": [
+    {
+     "id": "ca1",
+     "type": "photo",
+     "label": "Photos before"
+    }
+   ]
+  },
+  {
+   "id": "s151",
+   "title": "Compound checks",
+   "where": "site",
+   "items": [
+    {
+     "id": "i140",
+     "type": "check",
+     "label": "Check lighting"
+    },
+    {
+     "id": "i141",
+     "type": "check",
+     "label": "Test keys and locks"
+    },
+    {
+     "id": "i142",
+     "type": "check",
+     "label": "Ensure site is free of debris"
+    },
+    {
+     "id": "i143",
+     "type": "check",
+     "label": "Inspect fence for damage / wear"
+    },
+    {
+     "id": "i144",
+     "type": "check",
+     "label": "Ensure signage is visible and clear"
+    },
+    {
+     "id": "i145",
+     "type": "check",
+     "label": "Inspect slab for damage / wear"
+    },
+    {
+     "id": "i146",
+     "type": "check",
+     "label": "Remove any vegetation inside compound"
+    },
+    {
+     "id": "i147",
+     "type": "check",
+     "label": "Inspect gate for damage / wear"
+    },
+    {
+     "id": "i148",
+     "type": "check",
+     "label": "Jet wash / remove standing sludge, moss and algae build up"
+    },
+    {
+     "id": "i149",
+     "type": "check",
+     "label": "Remove vegetation ensuring nothing is encroaching on compound"
+    },
+    {
+     "id": "i150",
+     "type": "check",
+     "label": "Check and report on general condition of compound"
+    }
+   ]
+  },
+  {
+   "id": "s156",
+   "title": "Findings",
+   "where": "site",
+   "items": [
+    {
+     "id": "i152",
+     "type": "yesno",
+     "label": "Green waste removed?"
+    },
+    {
+     "id": "i153",
+     "type": "yesno",
+     "label": "Any defects found?"
+    },
+    {
+     "id": "i154",
+     "type": "text",
+     "label": "Notes and findings"
+    },
+    {
+     "id": "i155",
+     "type": "photo",
+     "label": "Photos after"
+    }
+   ]
+  }
+ ]
+}
