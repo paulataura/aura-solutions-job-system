@@ -165,6 +165,7 @@ Deno.serve(async (req) => {
       const [acc, tax, themes, trk] = await Promise.all([xero("Accounts"), xero("TaxRates"), xero("BrandingThemes"), xero("TrackingCategories?includeArchived=false")]);
       return json({
         accounts: (acc?.Accounts || []).filter((a: any) => a.Status === "ACTIVE" && ["REVENUE", "SALES", "OTHERINCOME"].includes(a.Type)).map((a: any) => ({ code: a.Code, name: a.Name })),
+        bankAccounts: (acc?.Accounts || []).filter((a: any) => a.Status === "ACTIVE" && a.Type === "BANK").map((a: any) => ({ id: a.AccountID, code: a.Code || null, name: a.Name, type: a.BankAccountType || null })),
         expenseAccounts: (acc?.Accounts || []).filter((a: any) => a.Status === "ACTIVE" && ["DIRECTCOSTS", "EXPENSE", "OVERHEADS"].includes(a.Type)).map((a: any) => ({ code: a.Code, name: a.Name, type: a.Type })),
         taxRates: (tax?.TaxRates || []).filter((t: any) => t.Status === "ACTIVE").map((t: any) => ({ type: t.TaxType, name: t.Name, rate: t.EffectiveRate, sales: t.CanApplyToRevenue, purchases: t.CanApplyToExpenses })),
         themes: (themes?.BrandingThemes || []).map((t: any) => ({ id: t.BrandingThemeID, name: t.Name })),
@@ -491,6 +492,8 @@ Deno.serve(async (req) => {
       const cat: Record<string, any> = {}; (cats || []).forEach((c: any) => cat[c.id] = c);
       const { data: conn } = await admin.from("xero_connection").select("settings").eq("id", 1).maybeSingle();
       const s = conn?.settings || {};
+      const cardAcc = b.paid_by === "company_card" ? (b.paid_account_id || s.card_account_id || null) : null;
+      if (b.paid_by === "company_card" && !cardAcc) return json({ error: "Pick which card / bank account it was paid from." }, 400);
       // who the bill is from: the supplier, or the person who paid for it themselves
       let contactId: string;
       if (b.paid_by === "staff" || b.paid_by === "director") {
@@ -531,12 +534,19 @@ Deno.serve(async (req) => {
             await xero(`Invoices/${x.InvoiceID}/Attachments/${encodeURIComponent(nm)}`, { method: "PUT", headers: { "Content-Type": b.file_type || "application/pdf" }, body: bytes }); }
         } catch (e) { warn.push("the file didn't attach: " + (e as Error).message); }
       }
-      const how = b.paid_by === "company_card" ? "Paid on the company card – match it to the card payment in the bank feed (don't pay it again)." : b.paid_by === "staff" ? `Expense claim – repay ${b.paid_by_name}.` : b.paid_by === "director" ? `Paid personally by ${b.paid_by_name} (director) – post the payment to the Director's Loan Account.` : "Pay to the supplier as normal.";
+      let paid = false;
+      if (cardAcc) {
+        try {
+          await xero("Payments", { method: "PUT", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ Payments: [{ Invoice: { InvoiceID: x.InvoiceID }, Account: { AccountID: cardAcc }, Date: d0, Amount: x.Total, Reference: ("Card – " + (b.invoice_number || b.supplier_name || "receipt")).slice(0, 255) }] }) });
+          paid = true;
+        } catch (e) { warn.push("the card payment didn't record – add it in Xero: " + (e as Error).message); }
+      }
+      const how = b.paid_by === "company_card" ? (paid ? `Paid on the card – payment recorded against ${b.paid_account_name || "the card account"}. Reconcile by matching it to the card line in the bank feed.` : "Paid on the company card – record the payment against the card account, then reconcile.") : b.paid_by === "staff" ? `Expense claim – repay ${b.paid_by_name}.` : b.paid_by === "director" ? `Paid personally by ${b.paid_by_name} (director) – post the payment to the Director's Loan Account.` : "Pay to the supplier as normal.";
       const note = ["Checked and approved in the Aura app by " + user.full_name + ".", "For: " + refs.join(", ") + ".", how, b.notes ? "Note: " + b.notes : ""].filter(Boolean).join(" ").slice(0, 2400);
       try { await xero(`Invoices/${x.InvoiceID}/History`, { method: "PUT", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ HistoryRecords: [{ Details: note }] }) }); } catch (e) { warn.push("the note didn't save"); }
-      await admin.from("bills").update({ status: "in_xero", xero_bill_id: x.InvoiceID, xero_number: x.InvoiceNumber || null, xero_status: x.Status, sent_to_xero_at: new Date().toISOString(), approved_by_name: user.full_name, net_total: x.SubTotal, vat_total: x.TotalTax, gross_total: x.Total, updated_at: new Date().toISOString() }).eq("id", b.id);
+      await admin.from("bills").update({ status: "in_xero", xero_bill_id: x.InvoiceID, xero_number: x.InvoiceNumber || null, xero_status: paid ? "PAID" : x.Status, sent_to_xero_at: new Date().toISOString(), approved_by_name: user.full_name, net_total: x.SubTotal, vat_total: x.TotalTax, gross_total: x.Total, updated_at: new Date().toISOString() }).eq("id", b.id);
       if (b.po_id) await admin.from("purchase_orders").update({ supplier_invoice_amount: x.SubTotal, supplier_invoice_number: b.invoice_number || null, supplier_invoice_date: d0, status: "invoiced" }).eq("id", b.po_id);
-      return json({ ok: true, xero_bill_id: x.InvoiceID, status: x.Status, total: x.Total, warnings: warn });
+      return json({ ok: true, xero_bill_id: x.InvoiceID, status: paid ? "PAID" : x.Status, paid, total: x.Total, warnings: warn });
     }
 
     if (action === "sync_adhoc_invoice") {
