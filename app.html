@@ -8696,6 +8696,9 @@ function ctrOneStep(){try{const st=activeContractorJob?.status;const started=['o
 /* 30 Nov 2026: the contractor page is drawn before the later parts of the app load, so changes to it are applied whenever it is (re)drawn */
 function ctrArrange(){const c=el('contractorPortalContent');if(!c)return;const a=c.querySelector('.contractor-arrival-step'),st=c.querySelector('.contractor-start-step'),on=el('contractorOnSiteStage');if(st)st.style.display='none';
  if(a&&on&&a.nextElementSibling!==on){const box=a.closest('.contractor-box')&&a.parentElement!==c?a:a;on.parentNode.insertBefore(a,on);a.classList.add('contractor-box');a.style.marginTop='12px';}
+ c.querySelectorAll('.contractor-safe').forEach(x=>x.style.display='none');
+ const cs=c.querySelectorAll('.site2 .codes');if(cs.length>1){for(let i=1;i<cs.length;i++){while(cs[i].firstChild)cs[0].appendChild(cs[i].firstChild);cs[i].remove();}}
+ c.querySelectorAll('.contractor-box.aura-drop').forEach(b=>{if(!b.querySelector('input[type=file]')){b.classList.remove('aura-drop');b.querySelectorAll(':scope > .aura-drop-hint').forEach(h=>h.remove());}});
  ctrOneStep();}
 (function(){let busy=false,loaded=null;const run=()=>{if(busy)return;busy=true;try{ctrArrange();if(activeContractorToken&&loaded!==activeContractorToken){loaded=activeContractorToken;crLoad();}else if(CR&&!el('crBox'))crMount();}catch(e){console.warn(e);}busy=false;};
  const start=()=>{const c=el('contractorPortalContent');if(!c)return;new MutationObserver(()=>{if(!busy)setTimeout(run,0);}).observe(c,{childList:true});run();};if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',start);else start();})();
