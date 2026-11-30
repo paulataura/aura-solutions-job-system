@@ -8456,7 +8456,7 @@ function blJobInfoHtml(x){const O=BL.opts||{},I=(O.jobInfo||{})[x.id]||{},f=I.fi
 /* ---- contractor secure link: fill in our checklist ---- */
 let CR=null,crT=null;
 async function crLoad(){try{const r=await contractorDb.rpc('contractor_get_report',{p_token:activeContractorToken});if(r.error||!r.data)return;CR=r.data;CR.answers=CR.answers||{};crMount();}catch(e){console.warn(e);}}
-function crMount(){const root=el('contractorPortalContent');if(!root||!CR)return;let b=el('crBox');if(!b){b=document.createElement('div');b.id='crBox';b.className='cr-box';const at=el('contractorSiteSignoff')||el('contractorOnSiteStage');if(at&&at.parentNode)at.parentNode.insertBefore(b,at);else root.appendChild(b);}crRender();}
+function crMount(){const root=el('contractorPortalContent');if(!root||!CR)return;let b=el('crBox');if(!b){b=document.createElement('div');b.id='crBox';b.className='cr-box';}const on=el('contractorOnSiteStage');if(on){if(b.parentElement!==on||on.firstElementChild!==b)on.insertBefore(b,on.firstElementChild);}else if(!b.parentElement)root.appendChild(b);crRender();}
 function crAnswered(it,a){a=a||{};if(it.type==='photo')return (a.files||[]).length>0;return a.v!=null&&a.v!=='';}
 function crRender(){const b=el('crBox');if(!b||!CR)return;const A=CR.answers,site=(CR.sections||[]).filter(s=>s.where!=='brief'&&tpSecOn(s,A)),its=site.flatMap(s=>s.items||[]),done=its.filter(i=>crAnswered(i,A[i.id])).length;
  const item=(it,ed)=>{const a=A[it.id]||{},id=it.id,dis=ed?'':' disabled';const btn=(v,t)=>'<button type="button"'+dis+' class="'+(a.v===v?'on':'')+'" onclick="crSet(\''+id+'\',\''+v+'\')">'+t+'</button>';
