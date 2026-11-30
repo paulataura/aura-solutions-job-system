@@ -8693,6 +8693,12 @@ function ctrOneStep(){try{const st=activeContractorJob?.status;const started=['o
 (function(){const o=window.loadContractorPortal;window.loadContractorPortal=loadContractorPortal=async function(){const r=await o.apply(this,arguments);ctrOneStep();return r;};})();
 (function(){const o=window.contractorUploadFile;window.contractorUploadFile=contractorUploadFile=async function(input,fileType,msgId){const was=activeContractorJob?.status;const r=await o.apply(this,arguments);
  try{if(fileType==='arrival_photo'&&!['on_site','completed','returned','reviewed','closed'].includes(was)&&!/err/.test(el(msgId)?.innerHTML||'')){await contractorStartJobPreview();ctrOneStep();el('contractorOnSiteStage')?.classList.remove('hidden');el('contractorOnSiteStage')?.scrollIntoView({behavior:'smooth',block:'start'});}}catch(e){console.warn(e);}return r;};})();
+/* 30 Nov 2026: the contractor page is drawn before the later parts of the app load, so changes to it are applied whenever it is (re)drawn */
+function ctrArrange(){const c=el('contractorPortalContent');if(!c)return;const a=c.querySelector('.contractor-arrival-step'),st=c.querySelector('.contractor-start-step'),on=el('contractorOnSiteStage');if(st)st.style.display='none';
+ if(a&&on&&a.nextElementSibling!==on){const box=a.closest('.contractor-box')&&a.parentElement!==c?a:a;on.parentNode.insertBefore(a,on);a.classList.add('contractor-box');a.style.marginTop='12px';}
+ ctrOneStep();}
+(function(){let busy=false,loaded=null;const run=()=>{if(busy)return;busy=true;try{ctrArrange();if(activeContractorToken&&loaded!==activeContractorToken){loaded=activeContractorToken;crLoad();}else if(CR&&!el('crBox'))crMount();}catch(e){console.warn(e);}busy=false;};
+ const start=()=>{const c=el('contractorPortalContent');if(!c)return;new MutationObserver(()=>{if(!busy)setTimeout(run,0);}).observe(c,{childList:true});run();};if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',start);else start();})();
 /* 24 Nov 2026: charge lines take several lines of text (Enter for a new line) – each line goes onto the Xero invoice */
 (function(){const st=document.createElement('style');st.textContent='textarea.jc-desc{width:100%;min-height:42px;resize:vertical;line-height:1.35;font:inherit;padding:9px 12px;overflow:hidden}';document.head.appendChild(st);
  new MutationObserver(()=>{document.querySelectorAll('textarea.jc-desc:not([data-sz])').forEach(t=>{t.dataset.sz=1;t.style.height='auto';t.style.height=t.scrollHeight+'px';});}).observe(document.documentElement,{childList:true,subtree:true});})();
