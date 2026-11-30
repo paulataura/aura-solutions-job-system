@@ -95,6 +95,13 @@ const lineItem = (defAcc: string, defTax: string) => (l: any) => l.note ? { Desc
   Tracking: (l.tracking || []).filter((t: any) => t && t.name && t.option).map((t: any) => ({ Name: t.name, Option: t.option })),
 });
 
+function xeroAddress(c: any): any | null {
+  if (!(c.address_line1 || c.town || c.address || c.postcode)) return null;
+  if (c.address_line1 || c.town) return { AddressType: "POBOX", AddressLine1: c.address_line1 || "", AddressLine2: c.address_line2 || "", City: c.town || "", Region: c.county || "", PostalCode: c.postcode || "", Country: "United Kingdom" };
+  const parts = String(c.address || "").split(/\s*,\s*/).filter(Boolean);
+  const lines = parts.length > 4 ? [...parts.slice(0, 3), parts.slice(3).join(", ")] : parts;
+  return { AddressType: "POBOX", AddressLine1: lines[0] || "", AddressLine2: lines[1] || "", AddressLine3: lines[2] || "", AddressLine4: lines[3] || "", PostalCode: c.postcode || "" };
+}
 async function ensureContact(table: "customers" | "suppliers", id: string) {
   const { data: c } = await admin.from(table).select("*").eq("id", id).maybeSingle();
   if (!c) throw new Error("Contact not found.");
@@ -105,7 +112,7 @@ async function ensureContact(table: "customers" | "suppliers", id: string) {
   if (!cid) {
     const created = await xero("Contacts", {
       method: "POST", headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ Contacts: [{ Name: name, EmailAddress: c.invoice_email || c.accounts_email || c.email || undefined, Phones: c.phone ? [{ PhoneType: "DEFAULT", PhoneNumber: c.phone }] : undefined, Addresses: (c.address || c.postcode) ? [{ AddressType: "POBOX", AddressLine1: c.address || "", PostalCode: c.postcode || "" }] : undefined }] }),
+      body: JSON.stringify({ Contacts: [{ Name: name, EmailAddress: c.invoice_email || c.accounts_email || c.email || undefined, Phones: c.phone ? [{ PhoneType: "DEFAULT", PhoneNumber: c.phone }] : undefined, Addresses: xeroAddress(c) ? [xeroAddress(c)] : undefined, TaxNumber: c.vat_number || undefined }] }),
     });
     cid = created?.Contacts?.[0]?.ContactID;
   }
@@ -748,17 +755,18 @@ Deno.serve(async (req) => {
       if (email) out.EmailAddress = email;
       if (first) { out.FirstName = first; out.LastName = rest.join(" ") || undefined; }
       if (c.phone) out.Phones = [{ PhoneType: "DEFAULT", PhoneNumber: c.phone }];
-      const exAd = (existing?.Addresses || []).find((a: any) => a.AddressType === "POBOX");
-      if ((c.address || c.postcode) && (!exAd || joinAddress(exAd) !== (c.address || "") || (exAd.PostalCode || "") !== (c.postcode || ""))) {
-        const parts = String(c.address || "").split(/\s*,\s*/).filter(Boolean);
-        const lines = parts.length > 4 ? [...parts.slice(0, 3), parts.slice(3).join(", ")] : parts;
-        out.Addresses = [{ AddressType: "POBOX", AddressLine1: lines[0] || "", AddressLine2: lines[1] || "", AddressLine3: lines[2] || "", AddressLine4: lines[3] || "", PostalCode: c.postcode || "" }];
-      }
+      const ad = xeroAddress(c);
+      if (ad) out.Addresses = [ad];
       if (table === "customers") {
         if (c.vat_number) out.TaxNumber = String(c.vat_number).slice(0, 50);
         const pt = termsToXero(c.payment_terms);
         if (pt) out.PaymentTerms = { Sales: pt };
-      } else if (c.account_ref) out.AccountNumber = String(c.account_ref).slice(0, 50);
+      } else {
+        if (c.account_ref) out.AccountNumber = String(c.account_ref).slice(0, 50);
+        if (c.vat_number) out.TaxNumber = String(c.vat_number).slice(0, 50);
+        const pt = termsToXero(c.payment_terms);
+        if (pt) out.PaymentTerms = { Bills: pt };
+      }
       const r = await xero("Contacts", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ Contacts: [out] }) });
       const x = r?.Contacts?.[0];
       if (!x?.ContactID) throw new Error("Xero didn't return the contact.");
