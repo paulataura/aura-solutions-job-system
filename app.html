@@ -8648,8 +8648,8 @@ async function adrCustMount(id){const a=el('directoryCustomerAddress'),pc=el('di
 (function(){const o=window.resetCustomerDirectoryForm;if(typeof o!=='function')return;window.resetCustomerDirectoryForm=resetCustomerDirectoryForm=function(){const r=o.apply(this,arguments);try{if(el('dcaBox'))adrCustMount(null);}catch(_){}return r;};})();
 /* 30 Nov 2026: the office brief ("The call-out", "Before you go") is filled in on the Create / Edit job form */
 let CB=null;
-async function cbMount(){const sel=el('job_type_id');if(!sel)return;let box=el('cbBox');const jtId=sel.value;if(!jtId){box?.remove();CB=null;return;}
- const tid=await tpTemplateIdFor({job_type_id:jtId,report_template_id:null});const t=tid?(await loadReportTemplates()).find(x=>x.id===tid):null;const secs=(t?.sections||[]).filter(s=>s.where==='brief');if(!secs.length){box?.remove();CB=null;return;}
+async function cbMount(){const sel=el('job_type_id');if(!sel)return;let box=el('cbBox');const jtId=sel.value;if(!jtId){box?.remove();CB=null;cbScopeMode(false);return;}
+ const tid=await tpTemplateIdFor({job_type_id:jtId,report_template_id:null});const t=tid?(await loadReportTemplates()).find(x=>x.id===tid):null;const secs=(t?.sections||[]).filter(s=>s.where==='brief');if(!secs.length){box?.remove();CB=null;cbScopeMode(false);return;}
  let ans={};if(editingJobId){const r=await db.from('job_reports').select('answers,template').eq('job_id',editingJobId).maybeSingle();ans=r.data?.answers||{};}
  if(CB&&CB.tid===tid&&!editingJobId)ans={...ans,...CB.answers};CB={tid,t,answers:ans};
  const item=it=>{const a=ans[it.id]||{},id='cb_'+it.id;if(it.type==='choice')return '<div class="field"><label for="'+id+'">'+esc(it.label)+'</label><select id="'+id+'" data-cb="'+it.id+'"><option value="">Choose…</option>'+(it.options||[]).map(o=>'<option'+(a.v===o?' selected':'')+'>'+esc(o)+'</option>').join('')+'</select></div>';
@@ -8657,13 +8657,18 @@ async function cbMount(){const sel=el('job_type_id');if(!sel)return;let box=el('
   if(it.type==='reading')return '<div class="field"><label for="'+id+'">'+esc(it.label)+(it.unit?' ('+esc(it.unit)+')':'')+'</label><input id="'+id+'" data-cb="'+it.id+'" inputmode="decimal" value="'+esc(a.v??'')+'"></div>';
   return '<div class="field"><label for="'+id+'">'+esc(it.label)+'</label><textarea id="'+id+'" data-cb="'+it.id+'" rows="2">'+esc(a.v||'')+'</textarea></div>';};
  const html='<div id="cbBox" class="cb-box">'+secs.map(s=>'<h3 style="margin:0 0 4px">📋 '+esc(s.title)+'</h3><div class="muted" style="font-size:12.5px;margin-bottom:6px">For the operator – they see this on the job before they go.</div>'+(s.items||[]).map(item).join('')).join('')+'</div>';
- if(box)box.outerHTML=html;else{const f=sel.closest('.field')||sel.parentElement;(f.closest('.job-type-card')||f).insertAdjacentHTML('afterend',html);}
- el('cbBox').oninput=el('cbBox').onchange=e=>{const k=e.target?.dataset?.cb;if(!k)return;const v=e.target.value;if(v===''||v==null)delete CB.answers[k];else CB.answers[k]={...(CB.answers[k]||{}),v};};}
+ box?.remove();const callout=secs.some(s=>(s.items||[]).some(i=>/fault reported/i.test(i.label)));CB.callout=callout;const brief=[...document.querySelectorAll('#jobForm h2')].find(h=>/job brief/i.test(h.textContent));
+ if(callout&&brief)brief.insertAdjacentHTML('afterend',html);else{const f=sel.closest('.field')||sel.parentElement;(f.closest('.job-type-card')||f).insertAdjacentHTML('afterend',html);}
+ cbScopeMode(callout);
+ el('cbBox').oninput=el('cbBox').onchange=e=>{const k=e.target?.dataset?.cb;if(!k)return;const v=e.target.value;if(v===''||v==null)delete CB.answers[k];else CB.answers[k]={...(CB.answers[k]||{}),v};cbFillScope();};cbFillScope();}
+function cbScopeMode(on){['scope_of_work','equipment_required'].forEach(id=>{const f=el(id)?.closest('.field');if(f)f.style.display=on?'none':'';});const d=el('draftScopeCreation');if(d)d.style.display=on?'none':'';}
+function cbFillScope(){if(!CB?.callout)return;const L=(CB.t.sections||[]).filter(s=>s.where==='brief').flatMap(s=>s.items||[]);const v=re=>{const it=L.find(i=>re.test(i.label));return it?String(CB.answers[it.id]?.v||'').trim():'';};
+ const type=v(/type of visit/i),who=v(/who is attending/i),fault=v(/fault reported/i),take=v(/take to site/i);const sc=el('scope_of_work');if(sc)sc.value=[type?(type+(who?' – '+who:'')):(who||''),fault?'Fault reported: '+fault:''].filter(Boolean).join('\n');const eq=el('equipment_required');if(eq)eq.value=take;}
 async function cbSaveFor(jobId){if(!CB||!jobId)return;const ids=(CB.t.sections||[]).filter(s=>s.where==='brief').flatMap(s=>(s.items||[]).map(i=>i.id));const ex=await db.from('job_reports').select('*').eq('job_id',jobId).maybeSingle();
  let row=ex.data;if(!row)row={job_id:jobId,template_id:CB.t.id,template:{name:CB.t.name,kind:CB.t.kind,sections:CB.t.sections},answers:{}};const A={...(row.answers||{})};ids.forEach(k=>{if(CB.answers[k])A[k]=CB.answers[k];else delete A[k];});
  await db.from('job_reports').upsert({job_id:jobId,template_id:row.template_id,template:row.template,answers:A,updated_at:new Date().toISOString(),updated_by_name:activeProfile?.full_name||null});}
 (function(){const o=window.toggleJobType;if(typeof o!=='function')return;window.toggleJobType=toggleJobType=function(){const r=o.apply(this,arguments);cbMount().catch(e=>console.warn(e));return r;};})();
-(function(){const o=window.showCreateJob;window.showCreateJob=showCreateJob=async function(){CB=null;el('cbBox')?.remove();const r=await o.apply(this,arguments);setTimeout(()=>cbMount().catch(e=>console.warn(e)),350);return r;};})();
+(function(){const o=window.showCreateJob;window.showCreateJob=showCreateJob=async function(){CB=null;el('cbBox')?.remove();cbScopeMode(false);const r=await o.apply(this,arguments);setTimeout(()=>cbMount().catch(e=>console.warn(e)),350);return r;};})();
 (function(){const o=window.saveJobReferencePhotos;if(typeof o!=='function')return;window.saveJobReferencePhotos=async function(jobId){const r=await o.apply(this,arguments);try{await cbSaveFor(jobId);}catch(e){console.warn(e);}return r;};})();
 (function(){const st=document.createElement('style');st.textContent='.cb-box{border:1px solid #cfe0f5;background:#f4f8ff;border-radius:12px;padding:12px;margin:10px 0}';document.head.appendChild(st);})();
 /* 24 Nov 2026: charge lines take several lines of text (Enter for a new line) – each line goes onto the Xero invoice */
