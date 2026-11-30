@@ -8657,7 +8657,7 @@ async function cbMount(){const sel=el('job_type_id');if(!sel)return;let box=el('
   if(it.type==='reading')return '<div class="field"><label for="'+id+'">'+esc(it.label)+(it.unit?' ('+esc(it.unit)+')':'')+'</label><input id="'+id+'" data-cb="'+it.id+'" inputmode="decimal" value="'+esc(a.v??'')+'"></div>';
   return '<div class="field"><label for="'+id+'">'+esc(it.label)+'</label><textarea id="'+id+'" data-cb="'+it.id+'" rows="2">'+esc(a.v||'')+'</textarea></div>';};
  const html='<div id="cbBox" class="cb-box">'+secs.map(s=>'<h3 style="margin:0 0 4px">📋 '+esc(s.title)+'</h3><div class="muted" style="font-size:12.5px;margin-bottom:6px">For the operator – they see this on the job before they go.</div>'+(s.items||[]).map(item).join('')).join('')+'</div>';
- if(box)box.outerHTML=html;else{const f=sel.closest('.field')||sel.parentElement;(f.closest('.form-section,.card-section,section')||f).insertAdjacentHTML('afterend',html);}
+ if(box)box.outerHTML=html;else{const f=sel.closest('.field')||sel.parentElement;(f.closest('.job-type-card')||f).insertAdjacentHTML('afterend',html);}
  el('cbBox').oninput=el('cbBox').onchange=e=>{const k=e.target?.dataset?.cb;if(!k)return;const v=e.target.value;if(v===''||v==null)delete CB.answers[k];else CB.answers[k]={...(CB.answers[k]||{}),v};};}
 async function cbSaveFor(jobId){if(!CB||!jobId)return;const ids=(CB.t.sections||[]).filter(s=>s.where==='brief').flatMap(s=>(s.items||[]).map(i=>i.id));const ex=await db.from('job_reports').select('*').eq('job_id',jobId).maybeSingle();
  let row=ex.data;if(!row)row={job_id:jobId,template_id:CB.t.id,template:{name:CB.t.name,kind:CB.t.kind,sections:CB.t.sections},answers:{}};const A={...(row.answers||{})};ids.forEach(k=>{if(CB.answers[k])A[k]=CB.answers[k];else delete A[k];});
