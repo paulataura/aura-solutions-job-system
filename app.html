@@ -8753,6 +8753,14 @@ function ctrSignoffFields(){const so=el('contractorSiteSignoff');if(!so||el('ctr
 function ctrNoOneToggle(){const on=el('ctrNoOne').checked;el('ctrNoOneWrap').classList.toggle('hidden',!on);el('ctrSiteNameWrap').classList.toggle('hidden',on);const sf=el('contractorSiteSig')?.closest('.field');if(sf)sf.classList.toggle('hidden',on);}
 (function(){const o=window.ctrArrange;window.ctrArrange=ctrArrange=function(){o.apply(this,arguments);try{ctrSignoffFields();}catch(e){console.warn(e);}};})();
 (function(){const st=document.createElement('style');st.textContent='.ctr-none{display:flex;gap:8px;align-items:center;font-weight:700;margin:10px 0;padding:10px;border:1px solid #dbe9dd;border-radius:8px;background:#fff}.ctr-none input{width:22px;height:22px}';document.head.appendChild(st);})();
+/* 30 Nov 2026: reopening the link after the completion photo carries on to the sign-off (it used to stop at "report sent") */
+let CTR_RESUMED=null;
+async function ctrResume(){try{const j=activeContractorJob;if(!j||j.status!=='completed'||CTR_RESUMED===activeContractorToken)return;CTR_RESUMED=activeContractorToken;
+ const r=await contractorDb.rpc('contractor_get_visit',{p_token:activeContractorToken});const v=Array.isArray(r.data)?r.data[0]:r.data;if(v?.left_site_at)return;
+ const ac=el('contractorAfterCompletion');if(!ac)return;ac.classList.remove('hidden');
+ if(!j.waste_expected){contractorWasteRemoved=false;const so=el('contractorSiteSignoff');if(so)so.classList.remove('hidden');const b=el('contractorLeaveSiteBtn');if(b)b.textContent='✓ Finish job & return to Aura Solutions';}
+ ctrArrange();setTimeout(()=>{try{initSignaturePads();}catch(_){}},80);}catch(e){console.warn(e);}}
+(function(){const o=window.ctrArrange;window.ctrArrange=ctrArrange=function(){o.apply(this,arguments);ctrResume();};})();
 /* 24 Nov 2026: charge lines take several lines of text (Enter for a new line) – each line goes onto the Xero invoice */
 (function(){const st=document.createElement('style');st.textContent='textarea.jc-desc{width:100%;min-height:42px;resize:vertical;line-height:1.35;font:inherit;padding:9px 12px;overflow:hidden}';document.head.appendChild(st);
  new MutationObserver(()=>{document.querySelectorAll('textarea.jc-desc:not([data-sz])').forEach(t=>{t.dataset.sz=1;t.style.height='auto';t.style.height=t.scrollHeight+'px';});}).observe(document.documentElement,{childList:true,subtree:true});})();
