@@ -4465,7 +4465,8 @@ async function printMonthlyReport(w,rep){const j=activeJob,cu=j.customers||{},E=
  try{rep=await tpLoad(j,false);}catch(_){}
  try{if(rep&&tpIsMonthly(rep.template))return await printMonthlyReport(w,rep);
   let html=await auraCaptureDoc(()=>o.apply(this,arguments));
-  if(rep&&Object.keys(rep.answers||{}).length){const urls=await tpDocUrls(rep);const extra=auraDocSection('☑',(rep.template.name||'Checklist')+' – checklist','')+tpDocSections(rep,urls,null,false).replace(/<span class="n">(\d+)<\/span>/g,'<span class="n">☑</span>');
+  if(rep&&Object.keys(rep.answers||{}).length&&coIsCallout(rep.template)){html=await coCard(html,rep,j);}
+  else if(rep&&Object.keys(rep.answers||{}).length){const urls=await tpDocUrls(rep);const extra=auraDocSection('☑',(rep.template.name||'Checklist')+' – checklist','')+tpDocSections(rep,urls,null,false).replace(/<span class="n">(\d+)<\/span>/g,'<span class="n">☑</span>');
    const m=html.match(/<section class="sec[^"]*"><h2><span class="n">\d+<\/span>Sign-off/);html=m?html.replace(m[0],extra+m[0]):html.replace('</body>',extra+'</body>');}
   w.document.open();w.document.write(html);w.document.close();}
  catch(e){try{w.document.body.innerHTML='<p style="font:16px Arial;padding:20px;color:#b42318">Could not build the document: '+esc(e.message||String(e))+'</p>';}catch(_){}}};})();
@@ -8761,6 +8762,43 @@ async function ctrResume(){try{const j=activeContractorJob;if(!j||j.status!=='co
  if(!j.waste_expected){contractorWasteRemoved=false;const so=el('contractorSiteSignoff');if(so)so.classList.remove('hidden');const b=el('contractorLeaveSiteBtn');if(b)b.textContent='✓ Finish job & return to Aura Solutions';}
  ctrArrange();setTimeout(()=>{try{initSignaturePads();}catch(_){}},80);}catch(e){console.warn(e);}}
 (function(){const o=window.ctrArrange;window.ctrArrange=ctrArrange=function(){o.apply(this,arguments);ctrResume();};})();
+/* 1 Dec 2026: call-out job card – laid out in the order the technician works: what was reported, on arrival, what we found,
+   work carried out, how the station was left + recommendations, sign-off. Each thing once; empty rows and office-only items left out. */
+function coIsCallout(t){return (t?.sections||[]).some(s=>s.where==='brief');}
+function coFilled(a){return !!a&&((a.v!=null&&String(a.v).trim()!=='')||(a.note&&String(a.note).trim())||(a.files||[]).length);}
+async function coCard(html,rep,j){const E=auraDocEsc,A=rep.answers||{},t=rep.template,urls=await tpDocUrls(rep);
+ let vis={};try{vis=(await db.from('job_visits').select('customer_signature,customer_unable_reason,waste_removed').eq('job_id',j.id).order('created_at',{ascending:false}).limit(1)).data?.[0]||{};}catch(_){}
+ let comp=[];try{const used=new Set(Object.values(A).flatMap(a=>a?.files||[]));const fr=await db.from('job_files').select('id,storage_path').eq('job_id',j.id).eq('file_type','completion_photo');const L=(fr.data||[]).filter(f=>!used.has(f.id));if(L.length){const sg=await db.storage.from('job-files').createSignedUrls(L.map(f=>f.storage_path),3600);comp=(sg.data||[]).map(x=>x.signedUrl).filter(Boolean);}}catch(_){}
+ const doc=new DOMParser().parseFromString(html,'text/html');const secs=[...doc.querySelectorAll('section.sec')];const byT=re=>secs.find(x=>re.test(x.querySelector('h2')?.textContent||''));
+ const photos=L=>L.length?'<div class="photos">'+L.map(u=>'<figure><img src="'+E(u)+'" alt=""></figure>').join('')+'</div>':'';
+ const isRec=it=>/recommend/i.test(it.label),isLeft=it=>/station left/i.test(it.label);
+ const kv=items=>{const r=items.filter(it=>it.type!=='photo'&&!isRec(it)&&coFilled(A[it.id]));return r.length?'<table class="kv">'+r.map(it=>'<tr><td class="k">'+E(it.label.replace(/\s*\(tick all that apply\)/i,''))+'</td><td class="v">'+tpDocAnswer(it,A[it.id])+'</td></tr>').join('')+'</table>':'';};
+ const pics=items=>photos(items.filter(it=>it.type==='photo').flatMap(it=>(A[it.id]?.files||[]).map(f=>urls[f]?.url)).filter(Boolean));
+ const mk=(title,inner,cls)=>{const d=doc.createElement('div');d.innerHTML=auraDocSection(0,title,inner,cls);return d.firstChild;};
+ /* 1. what was reported replaces the scope in the job brief */
+ const brief=(t.sections||[]).filter(s=>s.where==='brief').flatMap(s=>s.items||[]).filter(it=>/type of visit|fault reported|reported by/i.test(it.label)&&coFilled(A[it.id]));
+ const sc=[...doc.querySelectorAll('.box.brief .line')].find(l=>/scope of work/i.test(l.querySelector('.lbl')?.textContent||''));
+ if(sc){if(brief.length){sc.innerHTML='<span class="lbl">What was reported</span><table class="kv">'+brief.map(it=>'<tr><td class="k">'+E(it.label)+'</td><td class="v">'+tpDocAnswer(it,A[it.id])+'</td></tr>').join('')+'</table>';}else sc.remove();}
+ const s1=byT(/job as issued/i);if(s1)s1.querySelector('h2').childNodes[1].textContent='The call-out';
+ /* 2. on-site sections from the template */
+ const site=(t.sections||[]).filter(s=>s.where!=='brief'&&s.where!=='office');
+ const arr=byT(/arrival on site/i);let anchor=arr||s1;
+ site.forEach((s,i)=>{const its=s.items||[];const body=kv(its)+pics(its);
+  if(i===0&&arr){if(body)arr.insertAdjacentHTML('beforeend','<div style="margin-top:6px">'+body+'</div>');return;}
+  let inner=body;
+  if(its.some(isLeft)){const lt=its.find(isLeft),v=String(A[lt.id]?.v||'');if(v){const c=/normal/i.test(v)?'ok':/temporar/i.test(v)?'warn':'bad';inner=inner.replace(/<tr><td class="k">[^<]*<\/td><td class="v">[\s\S]*?<\/td><\/tr>/,'');inner='<div class="costat '+c+'">Station left: '+E(v)+'</div>'+inner.replace('<table class="kv"></table>','');}
+   if(comp.length)inner+='<div class="lbl" style="margin-top:6px">The station as we left it</div>'+photos(comp);}
+  if(!inner.trim())return;const sec=mk(s.title,inner,'keep');anchor.after(sec);anchor=sec;
+  const rec=its.find(it=>isRec(it)&&coFilled(A[it.id]));if(rec){const r=mk('Recommendations','<div class="corec">'+E(String(A[rec.id].v).trim()).replace(/\n{2,}/g,'</p><p>').replace(/\n/g,'<br>').replace(/^/,'<p>')+'</p></div>','keep warnsec');anchor.after(r);anchor=r;}});
+ /* 3. drop the old free-text work / issues boxes (and waste when none was removed) */
+ [byT(/^\s*\d*\s*work carried out/i),byT(/issues \/ revisit/i)].forEach(x=>x&&x!==anchor&&!x.isConnected===false&&x.remove());
+ const ws=byT(/waste/i);if(ws&&vis.waste_removed!==true)ws.remove();
+ /* 4. sign-off: say plainly when no one was on site */
+ if(!vis.customer_signature&&vis.customer_unable_reason){const sg=[...doc.querySelectorAll('.sig')].find(x=>/customer/i.test(x.querySelector('.lbl')?.textContent||''));if(sg){const why=String(vis.customer_unable_reason).trim();sg.querySelector('.img').innerHTML='<span class="none">No one on site to sign</span>';const b=sg.querySelector('b');if(b)b.textContent=/^(n\/?a|none|-+)$/i.test(why)?'':why;}}
+ /* renumber */
+ let n=0;doc.querySelectorAll('section.sec h2 .n').forEach(x=>{if(/^\d+$/.test(x.textContent.trim()))x.textContent=++n;});
+ const st=doc.createElement('style');st.textContent='.costat{display:inline-block;font-weight:700;border-radius:999px;padding:4px 12px;margin-bottom:6px}.costat.ok{background:#e3f2e6;color:#1f5a2a}.costat.warn{background:#fff1d6;color:#7a4d0b}.costat.bad{background:#fde4e1;color:#b42318}.corec{background:#fff6e5;border:1px solid #edd3a1;border-radius:5px;padding:6px 10px;color:#3d2a06}.corec p{margin:3px 0}';doc.head.appendChild(st);
+ return '<!doctype html>'+doc.documentElement.outerHTML;}
 /* 24 Nov 2026: charge lines take several lines of text (Enter for a new line) – each line goes onto the Xero invoice */
 (function(){const st=document.createElement('style');st.textContent='textarea.jc-desc{width:100%;min-height:42px;resize:vertical;line-height:1.35;font:inherit;padding:9px 12px;overflow:hidden}';document.head.appendChild(st);
  new MutationObserver(()=>{document.querySelectorAll('textarea.jc-desc:not([data-sz])').forEach(t=>{t.dataset.sz=1;t.style.height='auto';t.style.height=t.scrollHeight+'px';});}).observe(document.documentElement,{childList:true,subtree:true});})();
