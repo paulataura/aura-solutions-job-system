@@ -879,9 +879,10 @@ function sitePhotosChosen(){
 }
 async function loadSitePhotoCount(){
  if(!activeJob)return;
- const {data,error}=await db.from('job_files').select('id,file_name,storage_path,caption').eq('job_id',activeJob.id).eq('file_type','arrival_photo').order('created_at');
+ const {data,error}=await db.from('job_files').select('id,visit_id,file_name,storage_path,caption').eq('job_id',activeJob.id).eq('file_type','arrival_photo').order('created_at');
  if(error){el('sitePhotoCount').textContent='Could not load saved photos: '+error.message;return;}
- const rows=isSiteVisitJob()?(data||[]).filter(isAdditionalSiteVisitPhoto):(data||[]);el('sitePhotoCount').textContent=rows.length?`${rows.length} additional ${isSiteVisitJob()?'scope':'site'} photo${rows.length===1?'':'s'} saved to this job.`:'No additional site photos saved yet.';
+ /* 2 Dec 2026: only this visit's photos */let curV=null;try{curV=(await db.from('job_visits').select('id').eq('job_id',activeJob.id).order('created_at',{ascending:false}).limit(1)).data?.[0]?.id||null;}catch(_){}
+ const rows=(isSiteVisitJob()?(data||[]).filter(isAdditionalSiteVisitPhoto):(data||[])).filter(f=>!curV||!f.visit_id||f.visit_id===curV);el('sitePhotoCount').textContent=rows.length?`${rows.length} additional ${isSiteVisitJob()?'scope':'site'} photo${rows.length===1?'':'s'} saved to this job.`:'No additional site photos saved yet.';
  const cards=await Promise.all(rows.map(async (row,i)=>{const r=await db.storage.from('job-files').createSignedUrl(row.storage_path,1800);return '<div class="card" style="padding:9px;margin:0">'+(r.data?.signedUrl?'<img src="'+esc(r.data.signedUrl)+'" alt="'+esc(row.file_name||'Site photo')+'" style="width:100%;height:150px;object-fit:cover;border-radius:8px">':'<div class="muted">Photo unavailable</div>')+'<div style="white-space:pre-wrap;margin-top:5px">'+esc(row.caption||'No comment added')+'</div></div>';}));
  el('siteSavedPhotos').innerHTML=cards.join('');
 }
@@ -1196,11 +1197,12 @@ async function loadManagementReview(){
  el('managementReviewBody').innerHTML='<div class="muted">Loading submitted operator record…</div>';
  if(window.__mrSkipBody)return;
  const [vr,fr]=await Promise.all([
-  db.from('job_visits').select('*').eq('job_id',activeJob.id).order('created_at',{ascending:false}).limit(1),
-  db.from('job_files').select('id,file_type,file_name,storage_path,caption,created_at').eq('job_id',activeJob.id).order('created_at',{ascending:true})
+  reviewVisitQuery(),
+  db.from('job_files').select('id,visit_id,file_type,file_name,storage_path,caption,created_at').eq('job_id',activeJob.id).order('created_at',{ascending:true})
  ]);
  if(vr.error){el('managementReviewBody').innerHTML='<div class="err">Could not load the submitted visit: '+esc(vr.error.message)+'</div>';return;}
- const v=vr.data?.[0]||{}, files=fr.data||[], waste=!!(v.waste_removed||v.waste_transfer_note_number||v.waste_description||v.waste_type||v.waste_ewc_code||v.ewc_code);
+ /* 2 Dec 2026: only this visit's pictures (an earlier visit's arrival picture used to show on the next visit) */
+ const v=vr.data?.[0]||{}, files=(fr.data||[]).filter(f=>!f.visit_id||!v.id||f.visit_id===v.id), waste=!!(v.waste_removed||v.waste_transfer_note_number||v.waste_description||v.waste_type||v.waste_ewc_code||v.ewc_code);
  const arrivalFile=files.filter(f=>f.file_type==='arrival_photo').slice(-1)[0];let arrivalHtml='<div class="review-section"><div class="row"><h2 style="font-size:17px;margin:0">Arrival record</h2><span class="pill">Editable</span></div><div class="review-grid" style="margin-top:10px"><div class="review-box"><b>Arrival time</b><input id="reviewArrivalAt" type="datetime-local" value="'+reviewDateInput(v.arrived_at)+'"><button class="mini-btn" type="button" onclick="saveReviewArrivalTime(\''+esc(String(v.id||''))+'\')" style="margin-top:8px">Save arrival time</button><div id="reviewArrivalMsg" style="margin-top:7px"></div></div><div class="review-box"><b>Arrival picture</b>'+(arrivalFile?'<div style="margin-top:7px" id="reviewArrivalPhotoBox">Loading preview…</div><label class="mini-btn" style="display:inline-block;margin-top:8px;cursor:pointer">Replace arrival picture<input type="file" accept="image/*" style="display:none" onchange="replaceReviewArrivalPhoto(this,\''+esc(String(arrivalFile.id))+'\',\''+esc(String(arrivalFile.storage_path||''))+'\')"></label><input id="reviewArrivalCaption" placeholder="Arrival picture note" value="'+esc(arrivalFile.caption||'')+'" style="margin-top:8px">': '<div class="muted">No arrival picture saved.</div>')+'</div></div></div>';
  if(arrivalFile){const signed=await db.storage.from('job-files').createSignedUrl(arrivalFile.storage_path,900);const url=signed.data?.signedUrl;arrivalHtml=arrivalHtml.replace('Loading preview…',url?'<img class="review-photo" src="'+esc(url)+'" alt="Arrival picture"><div style="white-space:pre-wrap;margin-top:5px">'+esc(arrivalFile.caption||'')+'</div>':'Picture unavailable');}
  if(waste)el('printWtnBtn').classList.remove('hidden');
