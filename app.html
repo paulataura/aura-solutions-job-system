@@ -3143,12 +3143,12 @@ async function renderVisitPanel(){const head=el('jobDetail')?.querySelector('.ro
   +'<div id="visitAddForm" class="hidden" style="margin-top:10px;padding:10px;border:1px solid var(--line);border-radius:10px;background:#fff"><div class="two"><div class="field"><label for="visitAddDate">Visit date *</label><input id="visitAddDate" type="date" value="'+tmr+'"></div><div class="field"><label for="visitAddOp">Operator</label><select id="visitAddOp"><option value="" selected>Not assigned yet – choose later</option>'+profs.map(p=>'<option value="'+esc(p.id)+'">'+esc(p.full_name||'')+'</option>').join('')+'</select></div></div><div class="field"><label for="visitAddNote">Note for the operator <span class="muted" style="font-weight:400">(optional – only shown if you add one)</span></label><textarea id="visitAddNote" style="min-height:60px"></textarea></div>'
   +'<label style="display:flex;gap:8px;align-items:center;font-weight:400;margin-bottom:8px"><input id="visitAddRepeat" type="checkbox" style="width:auto"> Also add the same weekdays for the next <input id="visitAddWeeks" type="number" min="1" max="12" value="1" style="width:60px;display:inline-block"> week(s)</label>'
   +'<div class="actions"><button class="btn primary" type="button" onclick="addPlannedVisit()">Add visit</button></div><div id="visitAddMsg"></div></div>';}
-async function issueNextVisit(planId){const msg=el('vpMsg_'+planId);const d=el('vpDate_'+planId)?.value,op=el('vpOp_'+planId)?.value||null;
- if(!d){if(msg)msg.innerHTML='<div class="err">Choose the visit date.</div>';return;}
- if(!await auraConfirm('Issue this visit ('+visitDate(d)+(op?'':', no operator yet')+')? The job goes back to '+(op?'Issued':'Draft')+' for this visit.'))return;
+async function issueNextVisit(planId){const msg=el('vpMsg_'+planId);
+ const p=(await db.from('job_visit_plan').select('planned_date,operator_id,contractor_id,contractor_name').eq('id',planId).maybeSingle()).data;if(!p){if(msg)msg.innerHTML='<div class="err">That visit could not be found.</div>';return;}
+ const who=p.contractor_name||(p.operator_id?((await operatorProfiles()).find(x=>x.id===p.operator_id)||{}).full_name:'');
+ if(!await auraConfirm('Issue this visit on '+visitDate(p.planned_date)+(who?' to '+who:' (no one assigned yet – it will go to Draft)')+'?'))return;
  if(msg)msg.innerHTML='<div class="muted">Issuing…</div>';
- try{const u=await db.from('job_visit_plan').update({planned_date:d,operator_id:op,office_notes:String(el('vpNote_'+planId)?.value||'').trim()||null}).eq('id',planId);if(u.error)throw u.error;
-  const a=await db.rpc('aura_advance_visit',{p_job_id:activeJob.id,p_force:true});if(a.error)throw a.error;await openJob(activeJob.id);if(typeof renderCalendar==='function')try{renderCalendar();}catch(_){}}
+ try{const a=await db.rpc('aura_advance_visit',{p_job_id:activeJob.id,p_force:true});if(a.error)throw a.error;await openJob(activeJob.id);if(typeof renderCalendar==='function')try{renderCalendar();}catch(_){}}
  catch(e){if(msg)msg.innerHTML='<div class="err">Could not issue the visit: '+esc(e.message||String(e))+'</div>';}}
 async function addPlannedVisit(){const msg=el('visitAddMsg'),d=el('visitAddDate').value;if(!d){msg.innerHTML='<div class="err">Choose the visit date.</div>';return;}
  const dates=[d];if(el('visitAddRepeat').checked){const wks=Math.min(12,Math.max(1,Number(el('visitAddWeeks').value)||1));for(let w=1;w<=wks;w++){const x=new Date(d+'T12:00:00Z');x.setUTCDate(x.getUTCDate()+7*w);dates.push(x.toISOString().slice(0,10));}}
