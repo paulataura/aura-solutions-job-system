@@ -3165,7 +3165,7 @@ async function moreVisitsPlanned(){try{if(!activeJob)return false;const r=await 
 /* one job card for all visits, with a section per visit */
 (function(){const o=window.printJobCardV2;if(typeof o!=='function')return;window.printJobCardV2=async function(){if(!activeJob)return o.apply(this,arguments);
  let vs=[];try{vs=await mvLoadVisits(activeJob.id);}catch(_){}
- vs=vs.filter(v=>v.arrived_at||v.completed_at);if(vs.length<2)return o.apply(this,arguments);
+ vs=vs.filter(v=>v.arrived_at||v.completed_at);if(vs.length<2){/* 2 Dec 2026: one visit done and the next not started yet – the card shows the visit that was done, not the empty next one */if(vs.length===1){window.__jcVisitId=vs[0].id;try{return await o.apply(this,arguments);}finally{window.__jcVisitId=null;}}return o.apply(this,arguments);}
  const w=window.open('','_blank');if(!w){alert('Please allow pop-ups to create the job card.');return;}w.document.write('<p style="font:16px Arial;padding:20px">Preparing job card…</p>');
  try{const parts=[],byT=[...vs].sort((a,b)=>String(a.created_at).localeCompare(String(b.created_at)));for(let i=0;i<vs.length;i++){const ti=byT.indexOf(vs[i]);window.__jcVisitId=vs[i].id;window.__jcWindow=[ti?vs[i].created_at:null,byT[ti+1]?byT[ti+1].created_at:null];window.__jcCollect=parts;await auraCaptureDoc(()=>o.call(this));}
   window.__jcVisitId=null;window.__jcWindow=null;window.__jcCollect=null;
@@ -8827,6 +8827,92 @@ async function coCard(html,rep,j){const E=auraDocEsc,A=rep.answers||{},t=rep.tem
 let JQ_BACK=null;
 async function jqOpenOne(k,id){JQ.run=null;jqBar();JQ.open=k;JQ_BACK=k;await openJob(id);window.scrollTo({top:0});}
 (function(){const o=window.showDashboard;window.showDashboard=showDashboard=function(){const r=o.apply(this,arguments);if(JQ_BACK){const k=JQ_BACK;JQ_BACK=null;JQ.open=k;setTimeout(()=>{try{jqRender();el('jobQueue')?.scrollIntoView({block:'start'});}catch(_){}},400);}return r;};})();
+/* ===== 2 Dec 2026: 📝 Office form – record or edit a visit in one go (admin / manager). For work already done: date and times,
+   work carried out, customer sign-off, waste and disposal. Saving a new visit makes its WTN, returns it for review and lets the next
+   planned visit start; saving a finished visit just corrects it (and its WTN load). ===== */
+let OF=null;
+function ofCanUse(){return !!activeJob&&['admin','manager'].includes(activeProfile?.role)&&activeJob.status!=='draft'&&!activeJob.archived_at;}
+function ofButton(){const host=el('detailIssueInfo');let b=el('ofBtnWrap');if(!ofCanUse()){b?.remove();el('ofBox')?.remove();return;}
+ if(!b&&host){host.insertAdjacentHTML('afterend','<div id="ofBtnWrap" style="margin:10px 0"><button class="btn primary" type="button" onclick="ofOpen()">📝 Office form – record / edit a visit</button></div>');}}
+(function(){const o=window.renderWorkflow;window.renderWorkflow=function(){const r=o.apply(this,arguments);try{ofButton();}catch(_){}return r;};})();
+(function(){const o=window.openJob;window.openJob=async function(){OF=null;el('ofBox')?.remove();const r=await o.apply(this,arguments);try{ofButton();}catch(_){}return r;};})();
+const ofT=x=>x?new Date(x).toLocaleTimeString('en-GB',{hour:'2-digit',minute:'2-digit',timeZone:'Europe/London'}):'';
+const ofD=x=>x?new Date(x).toLocaleDateString('en-CA',{timeZone:'Europe/London'}):'';
+function ofIso(d,t){if(!d||!t)return null;const g=new Date(d+'T'+t+':00');return isNaN(g)?null:g.toISOString();}
+async function ofOpen(visitId){if(!ofCanUse())return;const j=activeJob;
+ const [vq,dq]=await Promise.all([db.from('job_visits').select('*').eq('job_id',j.id).order('created_at'),db.from('disposal_sites').select('id,site_name,address,postcode,active').order('site_name')]);
+ const vs=vq.data||[],sites=(dq.data||[]).filter(s=>s.active!==false);
+ const open=vs.filter(v=>!v.submitted_at).slice(-1)[0];let v=visitId?vs.find(x=>x.id===visitId):(open||vs[vs.length-1]);const isNew=!v||!v.submitted_at;
+ OF={visits:vs,sites,v:v||null,isNew};
+ const date=ofD(v?.arrived_at)||v?.planned_date||String(j.job_date||'').slice(0,10)||localDateKey(new Date());
+ const arr=ofT(v?.arrived_at)||String(j.job_time||'08:00').slice(0,5),fin=ofT(v?.left_site_at||v?.completed_at)||vwAdd(date,arr,60);
+ const work=(v?.completion_sections||[]).map(s=>s.work).filter(Boolean).join('\n')||v?.completion_notes||'';
+ const issues=String(v?.issues||'').replace(/^Issue\/revisit:\s*/i,'').replace(/\n\s*\n+Customer (signed|absent|refused)[\s\S]*$/i,'').trim();
+ const wr=v?.waste_removed===true?'true':(v?.waste_removed===false&&v?.submitted_at?'false':(j.waste_expected?'true':'false'));
+ const dsel=v?.disposal_onsite?'onsite':(v?.disposal_site?'site':(v?.disposal_hold_note?'held':(j.disposal_site_id?'site':'onsite')));
+ const curSite=sites.find(s=>v?.disposal_site&&String(v.disposal_site).startsWith(s.site_name))?.id||j.disposal_site_id||'';
+ const later=!!(v?.disposal_date&&date&&v.disposal_date>date);
+ const units=['tonnes','kg','litres','gallons','m³','bags','items'];const opt=(a,c)=>a.map(x=>'<option'+(x===c?' selected':'')+'>'+esc(x)+'</option>').join('');
+ const vOpts=vs.map(x=>'<option value="'+x.id+'"'+(x.id===v?.id?' selected':'')+'>Visit '+(x.visit_number||'?')+' · '+esc(x.arrived_at?new Date(x.arrived_at).toLocaleDateString('en-GB'):(x.planned_date?new Date(x.planned_date+'T12:00').toLocaleDateString('en-GB')+' (planned)':'not started'))+(x.submitted_at?' ✓':'')+'</option>').join('');
+ let box=el('ofBox');if(!box){el('ofBtnWrap').insertAdjacentHTML('afterend','<div id="ofBox" class="card" style="border:2px solid #2f6b3a;margin:10px 0"></div>');box=el('ofBox');}
+ const f=(id,label,html)=>'<div class="field" style="margin:0"><label for="'+id+'">'+label+'</label>'+html+'</div>';
+ box.innerHTML='<div class="row" style="align-items:center"><h2 style="margin:0">📝 Office form – '+(isNew?'record this visit':'edit this visit')+'</h2><button class="mini-btn" type="button" style="margin-left:auto" onclick="el(\'ofBox\').remove()">✕ Close</button></div>'
+  +'<div class="muted" style="font-size:13px;margin:4px 0 10px">For work already done. Everything here goes on the job card and WTN. '+(isNew?'Saving sends this visit back for review'+(vs.length>1||j.status!=='issued'?' and the next planned visit (if any) is started.':'.'):'Saving corrects this finished visit.')+'</div>'
+  +(vs.length?f('ofVisit','Visit','<select id="ofVisit" onchange="ofOpen(this.value)">'+vOpts+'</select>'):'<div class="muted">Visit 1</div>')
+  +'<div style="display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px;margin-top:10px">'+f('ofDate','Date','<input id="ofDate" type="date" max="'+localDateKey(new Date())+'" value="'+esc(date)+'">')+f('ofArr','Arrived','<input id="ofArr" type="time" value="'+esc(arr)+'">')+f('ofFin','Left site','<input id="ofFin" type="time" value="'+esc(fin)+'">')+'</div>'
+  +'<div style="margin-top:10px">'+f('ofWork','Work carried out *','<textarea id="ofWork" rows="3" placeholder="What was done on this visit">'+esc(work)+'</textarea>')+'</div>'
+  +'<div style="margin-top:10px">'+f('ofIssues','Issues / revisit needed (optional)','<textarea id="ofIssues" rows="2" placeholder="Leave blank if none">'+esc(issues)+'</textarea>')+'</div>'
+  +'<h3 style="margin:14px 0 6px">Customer sign-off</h3><div style="display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px">'+f('ofSign','Signed?','<select id="ofSign" onchange="ofSync()"><option value="none"'+(v?.customer_signed_name?'':' selected')+'>No one on site to sign</option><option value="paper"'+(v?.customer_signed_name?' selected':'')+'>Signed on paper / their job sheet</option></select>')
+  +'<div id="ofSignWhyW">'+f('ofSignWhy','Reason','<input id="ofSignWhy" value="'+esc(v?.customer_unable_reason||'Unmanned site – no one present')+'">')+'</div><div id="ofSignNameW">'+f('ofSignName','Who signed','<input id="ofSignName" value="'+esc(v?.customer_signed_name||'')+'">')+'</div></div>'
+  +'<h3 style="margin:14px 0 6px">Waste</h3>'+f('ofWaste','Was waste removed?','<select id="ofWaste" onchange="ofSync()"><option value="true"'+(wr==='true'?' selected':'')+'>Yes – waste removed</option><option value="false"'+(wr==='false'?' selected':'')+'>No waste removed</option></select>')
+  +'<div id="ofWasteW"><div style="display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;margin-top:10px">'
+  +f('ofDesc','Description *','<input id="ofDesc" value="'+esc(v?.waste_description||j.planned_waste_description||'')+'">')+f('ofEwc','EWC code *','<input id="ofEwc" value="'+esc(v?.waste_ewc_code||v?.ewc_code||j.planned_ewc_code||'')+'" placeholder="e.g. 20 03 04">')
+  +f('ofQty','Quantity *','<input id="ofQty" type="number" step="any" min="0" value="'+esc(v?.waste_quantity_value??j.planned_waste_quantity??'')+'">')+f('ofUnit','Unit *','<select id="ofUnit" onchange="ofSync()"><option value="">Select</option>'+opt(units,v?.waste_quantity_unit||j.planned_waste_unit||'')+'</select>')
+  +'<div id="ofKgW">'+f('ofKg','Estimated weight (kg) *','<input id="ofKg" type="number" step="any" min="0" value="'+esc(v?.waste_estimated_weight_kg??j.planned_estimated_weight_kg??'')+'">')+'</div>'+f('ofCont','Container','<input id="ofCont" value="'+esc(v?.waste_container_type||j.planned_container_type||'')+'" placeholder="e.g. Tanker">')+'</div>'
+  +'<h3 style="margin:14px 0 6px">Disposal</h3><div style="display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px">'+f('ofDisp','Where did it go?','<select id="ofDisp" onchange="ofSync()"><option value="onsite"'+(dsel==='onsite'?' selected':'')+'>Tipped on site</option><option value="site"'+(dsel==='site'?' selected':'')+'>Disposal site</option><option value="held"'+(dsel==='held'?' selected':'')+'>Not tipped yet (held)</option></select>')
+  +'<div id="ofSiteW">'+f('ofSite','Disposal site','<select id="ofSite"><option value="">Select</option>'+sites.map(s=>'<option value="'+s.id+'"'+(s.id===curSite?' selected':'')+'>'+esc(s.site_name)+'</option>').join('')+'</select>')+'</div>'
+  +'<div id="ofTicketW">'+f('ofTicket','Ticket / weighbridge ref (optional)','<input id="ofTicket" value="'+esc(v?.transfer_note||'')+'">')+'</div>'
+  +'<div id="ofRecvW">'+f('ofRecv','Received by (optional)','<input id="ofRecv" value="'+esc(v?.waste_transferee_name||'')+'">')+'</div></div>'
+  +'<div id="ofDdW" style="margin-top:10px"><label style="display:flex;gap:8px;align-items:center;font-weight:600"><input id="ofLater" type="checkbox" style="width:auto;margin:0" onchange="ofSync()"'+(later?' checked':'')+'> Tipped on a later day</label><div id="ofDdDateW" style="margin-top:6px">'+f('ofDd','Date tipped','<input id="ofDd" type="date" value="'+esc(v?.disposal_date||date)+'">')+'</div></div></div>'
+  +'<div class="actions" style="margin-top:14px"><button id="ofSave" class="btn primary" type="button" onclick="ofSave()">'+(isNew?'✓ Save visit & return for review':'✓ Save changes')+'</button></div><div id="ofMsg"></div>';
+ ofSync();box.scrollIntoView({behavior:'smooth',block:'start'});}
+function ofSync(){const sh=(id,on)=>el(id)?.classList.toggle('hidden',!on);const w=el('ofWaste')?.value==='true',d=el('ofDisp')?.value,u=el('ofUnit')?.value||'';
+ sh('ofWasteW',w);sh('ofKgW',!!u&&!['tonnes','kg'].includes(u));sh('ofSiteW',d==='site');sh('ofTicketW',d==='site');sh('ofRecvW',d==='site');sh('ofDdW',d!=='held');sh('ofDdDateW',!!el('ofLater')?.checked);
+ const p=el('ofSign')?.value==='paper';sh('ofSignWhyW',!p);sh('ofSignNameW',p);}
+async function ofSave(){const msg=el('ofMsg'),btn=el('ofSave'),j=activeJob;if(!OF||!j)return;const val=id=>String(el(id)?.value||'').trim();
+ const date=val('ofDate'),arr=val('ofArr'),fin=val('ofFin'),work=val('ofWork'),waste=val('ofWaste')==='true',disp=val('ofDisp'),later=!!el('ofLater')?.checked;
+ const err=t=>{msg.innerHTML='<div class="err">'+esc(t)+'</div>';};
+ if(!date||!arr||!fin)return err('Enter the date, arrived and left site times.');if(date>localDateKey(new Date()))return err('That date is in the future.');if(fin<arr)return err('Left site is before arrived.');if(!work)return err('Say what work was carried out.');
+ const sign=val('ofSign');if(sign==='none'&&!val('ofSignWhy'))return err('Say why no one could sign.');if(sign==='paper'&&!val('ofSignName'))return err('Enter who signed.');
+ let dd=date;if(waste){if(!val('ofDesc')||!val('ofEwc')||!val('ofQty')||!val('ofUnit'))return err('Fill in the waste description, EWC code, quantity and unit.');
+  const u=val('ofUnit');if(!['tonnes','kg'].includes(u)&&!(Number(val('ofKg'))>0))return err('Enter the estimated weight in kg (the unit isn\'t a weight).');
+  if(disp==='site'&&!val('ofSite'))return err('Pick the disposal site.');
+  if(disp!=='held'){dd=later?val('ofDd'):date;if(!dd)return err('Enter the date it was tipped.');if(dd<date)return err('The tipping date can\'t be before the visit.');if(dd>localDateKey(new Date()))return err('The tipping date is in the future.');}}
+ btn.disabled=true;msg.innerHTML='<div class="muted">Saving…</div>';
+ try{const now=new Date().toISOString(),aI=ofIso(date,arr),fI=ofIso(date,fin);let v=OF.v;
+  if(!v){const n=(OF.visits.reduce((m,x)=>Math.max(m,x.visit_number||0),0))+1;const ins=await db.from('job_visits').insert({job_id:j.id,visit_number:n}).select('*').single();if(ins.error)throw ins.error;v=ins.data;}
+  let cust=j.customers||{};if(!cust.company_name){const c=await db.from('customers').select('company_name,address,postcode').eq('id',j.customer_id).maybeSingle();cust=c.data||{};}
+  const siteAddr=[j.site_address,j.postcode].filter(Boolean).join(', ');
+  const issues=val('ofIssues');
+  const p={arrived_at:aI,completed_at:fI,left_site_at:fI,arrival_notes:v.arrival_notes||'Recorded by the office',
+   completion_sections:[{id:'main',scope_id:'main',work}],completion_notes:work,issues:issues?'Issue/revisit: '+issues:null,
+   customer_signed_name:sign==='paper'?val('ofSignName'):null,customer_signed_at:sign==='paper'?fI:null,customer_unable_reason:sign==='none'?val('ofSignWhy'):null,
+   waste_removed:waste,updated_at:now};
+  if(waste){const u=val('ofUnit'),q=Number(val('ofQty')),kg=Number(val('ofKg'));
+   Object.assign(p,{waste_description:val('ofDesc'),waste_type:val('ofDesc'),waste_ewc_code:val('ofEwc'),ewc_code:val('ofEwc'),waste_quantity_value:q,waste_quantity_unit:u,waste_quantity:fmtQty(q)+' '+u,waste_estimated_weight_kg:['tonnes','kg'].includes(u)?null:(kg>0?kg:null),waste_container_type:val('ofCont')||null,
+    waste_transfer_at:fI,waste_transfer_location:v.waste_transfer_location||siteAddr,waste_transferor_company:v.waste_transferor_company||j.producer_name||cust.company_name||null,waste_transferor_address:v.waste_transferor_address||j.producer_address||[cust.address,cust.postcode].filter(Boolean).join(', ')||null,waste_transferor_capacity:v.waste_transferor_capacity||'Producer',waste_hierarchy_confirmed:true,submitted_at:v.submitted_at||now});
+   if(disp==='onsite')Object.assign(p,{disposal_onsite:true,disposal_site:'Tipped on site',disposal_date:dd,transfer_note:null,disposal_hold_note:null,disposal_held_at:null,waste_transferee_name:null,waste_transferee_company:(j.producer_name||cust.company_name||'Site owner')+' (tipped on site)',waste_transferee_address:siteAddr,waste_transferee_capacity:'Producer – waste returned to own system on site',tipping_signed_at:null});
+   else if(disp==='site'){const s=OF.sites.find(x=>x.id===val('ofSite'))||{};Object.assign(p,{disposal_onsite:false,disposal_site:[s.site_name,s.address,s.postcode].filter(Boolean).join(', '),disposal_date:dd,transfer_note:val('ofTicket')||null,disposal_hold_note:null,disposal_held_at:null,waste_transferee_name:val('ofRecv')||null,waste_transferee_company:s.site_name||null,waste_transferee_address:[s.address,s.postcode].filter(Boolean).join(', ')||null,waste_transferee_capacity:'Receiver',tipping_signed_at:dd+'T12:00:00Z'});}
+   else Object.assign(p,{disposal_onsite:false,disposal_site:null,disposal_date:null,tipping_signed_at:null,disposal_hold_note:'Not tipped yet – recorded by the office',disposal_held_at:fI});}
+  else Object.assign(p,{submitted_at:v.submitted_at||now});
+  if(!v.waste_transfer_note_number&&waste){const g=await db.rpc('generate_wtn_number');if(g.error)throw g.error;p.waste_transfer_note_number=g.data;}
+  const u=await db.from('job_visits').update(p).eq('id',v.id);if(u.error)throw u.error;
+  /* keep this visit's WTN load in step when one exists */
+  const wtn=p.waste_transfer_note_number||v.waste_transfer_note_number;if(wtn&&waste){await db.from('job_waste_loads').update({description:p.waste_description,ewc_code:p.waste_ewc_code,quantity_value:p.waste_quantity_value,quantity_unit:p.waste_quantity_unit,estimated_weight_kg:p.waste_estimated_weight_kg,container_type:p.waste_container_type,collected_at:fI,disposal_status:disp==='held'?'pending':'confirmed',disposal_site_text:p.disposal_site,disposed_at:disp==='held'?null:dd+'T12:00:00Z',ticket_number:p.transfer_note||null,receiver_name:p.waste_transferee_name||null}).eq('job_id',j.id).eq('wtn_number',wtn);}
+  if(OF.isNew&&!['returned','reviewed','closed'].includes(j.status)){await persistJobStatus('returned');}
+  msg.innerHTML='<div class="ok">✓ Saved'+(OF.isNew?' – visit returned for review.':'.')+'</div>';
+  setTimeout(()=>openJob(j.id),900);}
+ catch(e){btn.disabled=false;msg.innerHTML='<div class="err">Could not save: '+esc(e.message||String(e))+'</div>';}}
 /* 24 Nov 2026: charge lines take several lines of text (Enter for a new line) – each line goes onto the Xero invoice */
 (function(){const st=document.createElement('style');st.textContent='textarea.jc-desc{width:100%;min-height:42px;resize:vertical;line-height:1.35;font:inherit;padding:9px 12px;overflow:hidden}';document.head.appendChild(st);
  new MutationObserver(()=>{document.querySelectorAll('textarea.jc-desc:not([data-sz])').forEach(t=>{t.dataset.sz=1;t.style.height='auto';t.style.height=t.scrollHeight+'px';});}).observe(document.documentElement,{childList:true,subtree:true});})();
