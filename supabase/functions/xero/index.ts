@@ -331,6 +331,18 @@ Deno.serve(async (req) => {
       return json({ ok: true, invoice: { number: x.InvoiceNumber, status: x.Status, subtotal: x.SubTotal, total: x.Total } });
     }
 
+    if (action === "delete_draft_invoice") {
+      // 3 Dec 2026: delete a sales invoice that is still a DRAFT in Xero (never one that's approved, sent or paid)
+      const id = String(body.invoice_id || "");
+      if (!id) return json({ error: "No invoice given." }, 400);
+      const x = (await xero(`Invoices/${id}`))?.Invoices?.[0];
+      if (!x) return json({ error: "Invoice not found in Xero." }, 404);
+      if (x.Type !== "ACCREC") return json({ error: "That isn't a sales invoice." }, 400);
+      if (x.Status !== "DRAFT" && x.Status !== "SUBMITTED") return json({ error: `${x.InvoiceNumber} is ${x.Status} in Xero – only drafts can be deleted from the app.` }, 400);
+      await xero("Invoices", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ Invoices: [{ InvoiceID: id, Status: "DELETED" }] }) });
+      return json({ ok: true, number: x.InvoiceNumber });
+    }
+
     if (action === "sync_hire_invoice") {
       const { data: hi } = await admin.from("hire_invoices").select("id,hire_id,period_start,period_end,xero_invoice_id").eq("id", body.hire_invoice_id).maybeSingle();
       if (!hi?.xero_invoice_id) return json({ error: "No Xero invoice for this hire period." }, 400);
