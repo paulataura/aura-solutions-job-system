@@ -8980,8 +8980,9 @@ function jcPreSet(i,k,v){const c=JC.costs[i];if(!c)return;c[k]=v;if(k==='prepaid
 /* 3 Dec 2026: Job Centre cards show the money already against a job (admins) – charges, costs, profit, and anything paid in advance still waiting */
 async function jlMoney(){try{if(!isFinanceAdmin())return;const cards=[...document.querySelectorAll('#jobs .job-card')];if(!cards.length)return;
  const ids=cards.map(c=>(c.getAttribute('onclick')||'').match(/openJob\('([^']+)'\)/)?.[1]).filter(Boolean);if(!ids.length)return;
- const [f,po]=await Promise.all([db.from('job_finance').select('job_id,charges,costs,invoice_net_amount').in('job_id',ids),db.from('purchase_orders').select('job_id,net_total,supplier_invoice_amount,status').in('job_id',ids)]);
+ const [f,po,bl]=await Promise.all([db.from('job_finance').select('job_id,charges,costs,invoice_net_amount').in('job_id',ids),db.from('purchase_orders').select('job_id,net_total,supplier_invoice_amount,status').in('job_id',ids),db.from('bill_lines').select('job_id,qty,unit_price,tax_type,bills!inner(status,po_id,amounts_inc_vat)').in('job_id',ids)]);
  const F={};(f.data||[]).forEach(x=>F[x.job_id]=x);const P={};(po.data||[]).filter(p=>p.status!=='cancelled').forEach(p=>{P[p.job_id]=(P[p.job_id]||0)+(Number(p.supplier_invoice_amount??p.net_total)||0);});
+ /* supplier bills and receipts allocated to the job (not already counted through a PO) – same as the job's own costing */(bl.data||[]).filter(l=>l.bills&&l.bills.status!=='rejected'&&!l.bills.po_id).forEach(l=>{P[l.job_id]=(P[l.job_id]||0)+(Number(blLineNet(l.bills,l))||0);});
  const n=v=>Number(String(v??'').replace(/[£,\s]/g,''))||0,g=v=>'£'+v.toLocaleString('en-GB',{minimumFractionDigits:2,maximumFractionDigits:2});
  cards.forEach(card=>{const id=(card.getAttribute('onclick')||'').match(/openJob\('([^']+)'\)/)?.[1];card.querySelector('.jl-money')?.remove();const x=F[id]||{};
   const ch=(x.charges||[]).reduce((a,c)=>a+(c.qty==null||c.qty===''?1:n(c.qty))*n(c.unit_price),0),sell=x.invoice_net_amount!=null?n(x.invoice_net_amount):ch,cost=(x.costs||[]).reduce((a,c)=>a+n(c.amount),0)+(P[id]||0);
