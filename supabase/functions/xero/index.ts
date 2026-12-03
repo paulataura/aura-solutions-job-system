@@ -566,6 +566,82 @@ Deno.serve(async (req) => {
       return json({ ok: true, xero_bill_id: x.InvoiceID, status: paid ? "PAID" : x.Status, paid, total: x.Total, warnings: warn });
     }
 
+    if (action === "update_bill") {
+      // 3 Dec 2026: change a bill / receipt that's already in Xero (job or hire, category, amounts, wording).
+      // The app's own card payment is taken off, the bill updated, then the payment put back at the new total.
+      const { data: b } = await admin.from("bills").select("*").eq("id", body.bill_id).maybeSingle();
+      if (!b) return json({ error: "Bill not found." }, 404);
+      if (!b.xero_bill_id) return json({ error: "This one isn't in Xero yet." }, 400);
+      const { data: lines0 } = await admin.from("bill_lines").select("*,jobs(job_number),hires(hire_number),contracts(title)").eq("bill_id", b.id).order("sort");
+      const lines = (lines0 || []).filter((l: any) => l.description && Number(l.unit_price) !== 0);
+      if (!lines.length) return json({ error: "Add at least one line with an amount." }, 400);
+      if (lines.some((l: any) => !l.category_id)) return json({ error: "Pick a category (what it is in the accounts) on every line." }, 400);
+      const { data: cats } = await admin.from("finance_categories").select("id,account_code,tax_type,xero_tracking_option,kind");
+      const cat: Record<string, any> = {}; (cats || []).forEach((c: any) => cat[c.id] = c);
+      const { data: conn } = await admin.from("xero_connection").select("settings").eq("id", 1).maybeSingle();
+      const s = conn?.settings || {};
+      const cardAcc = b.paid_by === "company_card" ? (b.paid_account_id || s.card_account_id || null) : null;
+      if (b.paid_by === "company_card" && !cardAcc) return json({ error: "Pick which card / bank account it was paid from." }, 400);
+      // current state in Xero – payments first
+      const cur = await xero(`Invoices/${b.xero_bill_id}`);
+      const xi = cur?.Invoices?.[0];
+      if (!xi) return json({ error: "Couldn't find this bill in Xero – it may have been deleted there." }, 400);
+      if (xi.Status === "VOIDED" || xi.Status === "DELETED") return json({ error: "This bill has been voided / deleted in Xero." }, 400);
+      const pays = (xi.Payments || []);
+      if (pays.length && b.paid_by !== "company_card") return json({ error: "This bill has been paid in Xero. Remove the payment in Xero first, then save your changes again." }, 400);
+      for (const p of pays) {
+        const pd = await xero(`Payments/${p.PaymentID}`);
+        if (pd?.Payments?.[0]?.IsReconciled) return json({ error: "The card payment for this one is already reconciled in Xero, so Xero won't let it change. In Xero, un-reconcile that line on the card account (Bank account → Account Transactions → the line → Options → Unreconcile), then save again." }, 400);
+      }
+      // who it's from (same rules as when it was sent)
+      let contactId: string; let shop = "";
+      if (b.paid_by === "staff" || b.paid_by === "director") {
+        const nm = String(b.paid_by_name || "").trim(); if (!nm) return json({ error: "Say who paid for it." }, 400);
+        const f = await xero(`Contacts?where=${encodeURIComponent(`Name=="${q(nm)}"`)}`);
+        contactId = f?.Contacts?.[0]?.ContactID;
+        if (!contactId) { const c = await xero("Contacts", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ Contacts: [{ Name: nm }] }) }); contactId = c?.Contacts?.[0]?.ContactID; }
+      } else {
+        if (!b.supplier_id) return json({ error: "Pick the supplier first." }, 400);
+        const { data: sup } = await admin.from("suppliers").select("kinds").eq("id", b.supplier_id).maybeSingle();
+        if (b.paid_by === "company_card" && (b.kind === "receipt" || (sup?.kinds || []).includes("shop"))) {
+          const accName = String(b.paid_account_name || "");
+          const cardName = (s.card_contacts && cardAcc && s.card_contacts[cardAcc]) || (/capital|on tap|credit/i.test(accName) ? "Credit Card" : "Debit Card");
+          const f = await xero(`Contacts?where=${encodeURIComponent(`Name.ToLower()=="${q(cardName.toLowerCase())}"`)}`);
+          contactId = f?.Contacts?.[0]?.ContactID;
+          if (!contactId) { const c = await xero("Contacts", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ Contacts: [{ Name: cardName }] }) }); contactId = c?.Contacts?.[0]?.ContactID; }
+          shop = String(b.supplier_name || "").trim();
+        } else contactId = await ensureContact("suppliers", b.supplier_id);
+      }
+      if (!contactId) throw new Error("Couldn't find or create the contact in Xero.");
+      const forWhat = (l: any) => l.jobs?.job_number ? "Job " + l.jobs.job_number : l.hires?.hire_number ? "Hire " + l.hires.hire_number : l.contracts?.title ? "Contract: " + l.contracts.title : "Overhead";
+      const refs = [...new Set(lines.map(forWhat))];
+      const tcName = s.tracking_category_name || "Resource";
+      const items = lines.map((l: any) => {
+        const c = cat[l.category_id] || {}, r = l.resource_id ? cat[l.resource_id] : null;
+        return { Description: ((shop ? shop + " – " : "") + String(l.description) + " · " + forWhat(l)).slice(0, 4000), Quantity: Number(l.qty) || 1, UnitAmount: Number(l.unit_price), AccountCode: c.account_code || s.cost_account_code || "325", TaxType: l.tax_type || c.tax_type || s.purchase_tax_type || "INPUT2", Tracking: r?.xero_tracking_option ? [{ Name: tcName, Option: r.xero_tracking_option }] : [] };
+      });
+      const d0 = b.invoice_date || xi.DateString?.slice(0, 10) || new Date().toISOString().slice(0, 10);
+      const due = b.due_date || (b.paid_by === "account" ? dueDate("30 days EOM", new Date(d0 + "T12:00:00Z")) : d0);
+      // take the app's card payment off, update, put it back
+      for (const p of pays) await xero(`Payments/${p.PaymentID}`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ Status: "DELETED" }) });
+      const upd = await xero("Invoices", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ Invoices: [{
+        InvoiceID: b.xero_bill_id, Type: "ACCPAY", Contact: { ContactID: contactId }, Date: d0, DueDate: due, InvoiceNumber: b.invoice_number || undefined,
+        Reference: ((shop ? shop + " · " : "") + refs.join(" · ")).slice(0, 255), LineAmountTypes: b.amounts_inc_vat ? "Inclusive" : "Exclusive", Status: "AUTHORISED", LineItems: items }] }) });
+      const x = upd?.Invoices?.[0];
+      if (!x?.InvoiceID) throw new Error("Xero didn't return the updated bill.");
+      const warn: string[] = [];
+      let paid = false;
+      if (cardAcc) {
+        try {
+          await xero("Payments", { method: "PUT", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ Payments: [{ Invoice: { InvoiceID: x.InvoiceID }, Account: { AccountID: cardAcc }, Date: d0, Amount: x.Total, Reference: ("Card – " + (b.invoice_number || b.supplier_name || "receipt")).slice(0, 255) }] }) });
+          paid = true;
+        } catch (e) { warn.push("the card payment didn't go back on – add it in Xero: " + (e as Error).message); }
+      }
+      try { await xero(`Invoices/${x.InvoiceID}/History`, { method: "PUT", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ HistoryRecords: [{ Details: ("Changed in the Aura app by " + user.full_name + ". For: " + refs.join(", ") + ".").slice(0, 2400) }] }) }); } catch (_) { warn.push("the note didn't save"); }
+      await admin.from("bills").update({ xero_status: paid ? "PAID" : x.Status, net_total: x.SubTotal, vat_total: x.TotalTax, gross_total: x.Total, updated_at: new Date().toISOString() }).eq("id", b.id);
+      return json({ ok: true, status: paid ? "PAID" : x.Status, paid, total: x.Total, warnings: warn });
+    }
+
     if (action === "sync_adhoc_invoice") {
       const { data: si } = await admin.from("sales_invoices").select("id,xero_invoice_id").eq("id", body.sales_invoice_id).maybeSingle();
       if (!si?.xero_invoice_id) return json({ error: "Not in Xero yet." }, 400);
