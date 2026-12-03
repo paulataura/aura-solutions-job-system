@@ -510,7 +510,17 @@ Deno.serve(async (req) => {
         if (!contactId) { const c = await xero("Contacts", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ Contacts: [{ Name: nm }] }) }); contactId = c?.Contacts?.[0]?.ContactID; }
       } else {
         if (!b.supplier_id) return json({ error: "Pick the supplier first." }, 400);
-        contactId = await ensureContact("suppliers", b.supplier_id);
+        // 3 Dec 2026: receipts / shop purchases paid on a company card go in against the card contact
+        // ("Debit Card" for the HSBC account, "Credit Card" for Capital on Tap) – not a new contact per shop
+        const { data: sup } = await admin.from("suppliers").select("kinds").eq("id", b.supplier_id).maybeSingle();
+        if (b.paid_by === "company_card" && (b.kind === "receipt" || (sup?.kinds || []).includes("shop"))) {
+          const accName = String(b.paid_account_name || "");
+          const cardName = (s.card_contacts && cardAcc && s.card_contacts[cardAcc]) || (/capital|on tap|credit/i.test(accName) ? "Credit Card" : "Debit Card");
+          const f = await xero(`Contacts?where=${encodeURIComponent(`Name.ToLower()=="${q(cardName.toLowerCase())}"`)}`);
+          contactId = f?.Contacts?.[0]?.ContactID;
+          if (!contactId) { const c = await xero("Contacts", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ Contacts: [{ Name: cardName }] }) }); contactId = c?.Contacts?.[0]?.ContactID; }
+          b.__shop = String(b.supplier_name || "").trim();
+        } else contactId = await ensureContact("suppliers", b.supplier_id);
       }
       if (!contactId) throw new Error("Couldn't find or create the contact in Xero.");
       // the same supplier invoice number already in Xero = a duplicate
@@ -524,13 +534,13 @@ Deno.serve(async (req) => {
       const tcName = s.tracking_category_name || "Resource";
       const items = lines.map((l: any) => {
         const c = cat[l.category_id] || {}, r = l.resource_id ? cat[l.resource_id] : null;
-        return { Description: (String(l.description) + " · " + forWhat(l)).slice(0, 4000), Quantity: Number(l.qty) || 1, UnitAmount: Number(l.unit_price), AccountCode: c.account_code || s.cost_account_code || "325", TaxType: l.tax_type || c.tax_type || s.purchase_tax_type || "INPUT2", Tracking: r?.xero_tracking_option ? [{ Name: tcName, Option: r.xero_tracking_option }] : [] };
+        return { Description: ((b.__shop ? b.__shop + " – " : "") + String(l.description) + " · " + forWhat(l)).slice(0, 4000), Quantity: Number(l.qty) || 1, UnitAmount: Number(l.unit_price), AccountCode: c.account_code || s.cost_account_code || "325", TaxType: l.tax_type || c.tax_type || s.purchase_tax_type || "INPUT2", Tracking: r?.xero_tracking_option ? [{ Name: tcName, Option: r.xero_tracking_option }] : [] };
       });
       const d0 = b.invoice_date || new Date().toISOString().slice(0, 10);
       const due = b.due_date || (b.paid_by === "account" ? dueDate("30 days EOM", new Date(d0 + "T12:00:00Z")) : d0);
       const inv = await xero("Invoices", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ Invoices: [{
         Type: "ACCPAY", Contact: { ContactID: contactId }, Date: d0, DueDate: due, InvoiceNumber: b.invoice_number || undefined,
-        Reference: refs.join(" · ").slice(0, 255), LineAmountTypes: b.amounts_inc_vat ? "Inclusive" : "Exclusive", Status: "AUTHORISED", LineItems: items }] }) });
+        Reference: ((b.__shop ? b.__shop + " · " : "") + refs.join(" · ")).slice(0, 255), LineAmountTypes: b.amounts_inc_vat ? "Inclusive" : "Exclusive", Status: "AUTHORISED", LineItems: items }] }) });
       const x = inv?.Invoices?.[0];
       if (!x?.InvoiceID) throw new Error("Xero didn't return the bill.");
       const warn: string[] = [];
