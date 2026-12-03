@@ -8928,6 +8928,8 @@ async function ofSave(){const msg=el('ofMsg'),btn=el('ofSave'),j=activeJob;if(!O
   msg.innerHTML='<div class="ok">✓ Saved'+(OF.isNew?' – visit returned for review.':'.')+'</div>';
   setTimeout(()=>openJob(j.id),900);}
  catch(e){btn.disabled=false;msg.innerHTML='<div class="err">Could not save: '+esc(e.message||String(e))+'</div>';}}
+/* 3 Dec 2026: the visits panel redraws when a visit changes status – it used to keep saying "Now – being filled in" after the visit was finished */
+(function(){const o=window.persistJobStatus;window.persistJobStatus=persistJobStatus=async function(){const r=await o.apply(this,arguments);try{setTimeout(()=>{try{renderVisitPanel();}catch(_){}},600);}catch(_){}return r;};})();
 /* 24 Nov 2026: charge lines take several lines of text (Enter for a new line) – each line goes onto the Xero invoice */
 (function(){const st=document.createElement('style');st.textContent='textarea.jc-desc{width:100%;min-height:42px;resize:vertical;line-height:1.35;font:inherit;padding:9px 12px;overflow:hidden}';document.head.appendChild(st);
  new MutationObserver(()=>{document.querySelectorAll('textarea.jc-desc:not([data-sz])').forEach(t=>{t.dataset.sz=1;t.style.height='auto';t.style.height=t.scrollHeight+'px';});}).observe(document.documentElement,{childList:true,subtree:true});})();
