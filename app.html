@@ -9019,17 +9019,19 @@ function calHireMarks(){try{if(typeof HIRE==='undefined'||!HIRE.loaded)return;co
    added to the invoice at cost (editable), and marked as recharged once the invoice is created */
 async function hrRechargeLoad(){try{const r=await db.from('bill_lines').select('id,hire_id,description,qty,unit_price,tax_type,recharged_hire_invoice_id,bills!inner(id,status,po_id,amounts_inc_vat,invoice_date,supplier_name,kind)').not('hire_id','is',null).is('recharged_hire_invoice_id',null);
  HIRE.recharge=(r.data||[]).filter(l=>l.bills&&l.bills.status!=='rejected').map(l=>({id:l.id,hire_id:l.hire_id,date:l.bills.invoice_date,shop:l.bills.supplier_name||'',kind:l.bills.kind,description:l.description||'',net:Math.round((Number(blLineNet(l.bills,l))||0)*100)/100}));}catch(e){HIRE.recharge=[];}}
-function hrRechargeFor(id,pe){return (HIRE.recharge||[]).filter(l=>l.hire_id===id&&(!l.date||l.date<=pe)&&l.net);}
+function hrRechargeFor(id,ps,pe){/* each receipt belongs to the period it's dated in; older ones go on the first period not yet invoiced */
+ const h=HIRE.hires.find(x=>x.id===id);let first=null;try{first=hirePeriods(h).find(p=>!p.inv)?.start||null;}catch(_){}
+ return (HIRE.recharge||[]).filter(l=>l.hire_id===id&&l.net&&(l.date?(l.date>=ps&&l.date<=pe)||(l.date<ps&&ps===first):ps===first));}
 (function(){const o=window.hireLoad;window.hireLoad=hireLoad=async function(){const r=await o.apply(this,arguments);if(isFinanceAdmin())await hrRechargeLoad();return r;};})();
 (function(){const o=window.hireInvBuild;window.hireInvBuild=hireInvBuild=async function(id){const r=await o.apply(this,arguments);try{if(HINV&&HINV.hire_id===id&&!HINV.__rc){HINV.__rc=true;await hrRechargeLoad();
- const base=HINV.lines.find(l=>l.kind==='rental')||HINV.lines[0]||{};const R=hrRechargeFor(id,HINV.pe).sort((a,b)=>String(a.date).localeCompare(String(b.date)));
+ const base=HINV.lines.find(l=>l.kind==='rental')||HINV.lines[0]||{};const R=hrRechargeFor(id,HINV.ps,HINV.pe).sort((a,b)=>String(a.date).localeCompare(String(b.date)));
  R.forEach(l=>{if(HINV.lines.some(x=>x.bill_line_id===l.id))return;HINV.lines.push({category_id:base.category_id||null,account_code:base.account_code,tax_type:base.tax_type,resource_id:base.resource_id||null,kind:'recharge',bill_line_id:l.id,
   description:(l.date?hrFmt(l.date)+' – ':'')+(l.description||'Costs')+(l.shop?' – '+l.shop:'')+(l.kind==='receipt'?' (receipt)':''),quantity:1,unit_amount:l.net,date:l.date});HINV.cost=Math.round(((HINV.cost||0)+l.net)*100)/100;});
  if(R.length)hireInvRender();}}catch(e){console.warn(e);}return r;};})();
 (function(){const o=window.hireInvCreate;window.hireInvCreate=hireInvCreate=async function(){const H=HINV,ids=(H?.lines||[]).filter(l=>l.bill_line_id).map(l=>l.bill_line_id);const r=await o.apply(this,arguments);
  try{if(ids.length&&H&&HINV!==H){const q=await db.from('hire_invoices').select('id').eq('hire_id',H.hire_id).eq('period_start',H.ps).order('created_at',{ascending:false}).limit(1);const inv=q.data?.[0]?.id;
   if(inv){await db.from('bill_lines').update({recharged_hire_invoice_id:inv,recharged_at:new Date().toISOString()}).in('id',ids);await hrRechargeLoad();}}}catch(e){console.warn(e);}return r;};})();
-(function(){const o=window.hrInside;window.hrInside=hrInside=function(h,p){let s=o.apply(this,arguments);try{if(!p.inv){const R=hrRechargeFor(h.id,p.end);if(R.length){const t=R.reduce((a,l)=>a+l.net,0);s+=' · <span style="color:#7a4d0b;font-weight:700">🧾 '+R.length+' receipt'+(R.length===1?'':'s')+' to recharge · '+hrGbp(t)+'</span>';}}}catch(_){}return s;};})();
+(function(){const o=window.hrInside;window.hrInside=hrInside=function(h,p){let s=o.apply(this,arguments);try{if(!p.inv){const R=hrRechargeFor(h.id,p.start,p.end);if(R.length){const t=R.reduce((a,l)=>a+l.net,0);s+=' · <span style="color:#7a4d0b;font-weight:700">🧾 '+R.length+' receipt'+(R.length===1?'':'s')+' to recharge · '+hrGbp(t)+'</span>';}}}catch(_){}return s;};})();
 /* 24 Nov 2026: charge lines take several lines of text (Enter for a new line) – each line goes onto the Xero invoice */
 (function(){const st=document.createElement('style');st.textContent='textarea.jc-desc{width:100%;min-height:42px;resize:vertical;line-height:1.35;font:inherit;padding:9px 12px;overflow:hidden}';document.head.appendChild(st);
  new MutationObserver(()=>{document.querySelectorAll('textarea.jc-desc:not([data-sz])').forEach(t=>{t.dataset.sz=1;t.style.height='auto';t.style.height=t.scrollHeight+'px';});}).observe(document.documentElement,{childList:true,subtree:true});})();
