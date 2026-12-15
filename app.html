@@ -5584,7 +5584,7 @@ async function wclFillCreate(){try{if(el('assignment_type')?.value!=='contractor
  if(el('aura_role')&&el('aura_role').value!=='broker'){el('aura_role').value='broker';toggleCarrierFields();}
  if(!el('carrier_name').value.trim()||el('carrier_name').dataset.auto)el('carrier_name').value=c.company_name,el('carrier_name').dataset.auto='1';if(!el('carrier_registration').value.trim()||el('carrier_registration').dataset.auto)el('carrier_registration').value=c.waste_carrier_registration,el('carrier_registration').dataset.auto='1';}catch(_){}}
 (function(){const o=window.gcToggle;if(typeof o!=='function')return;window.gcToggle=function(ctx){const r=o.apply(this,arguments);if(ctx==='create')wclFillCreate();return r;};})();
-document.addEventListener('change',e=>{if(['waste_expected','assignment_type'].includes(e.target?.id))wclFillCreate();});
+document.addEventListener('change',e=>{if(['waste_expected','assignment_type','contractor_id'].includes(e.target?.id))wclFillCreate();});
 /* assigning a contractor on an existing job: fill the carrier on the job if it isn't set */
 (function(){const o=window.saveDetailAssignment;if(typeof o!=='function')return;window.saveDetailAssignment=async function(){const r=await o.apply(this,arguments);
  try{if(!activeJob||el('detail_assignment_type')?.value!=='contractor')return r;const j=await db.from('jobs').select('waste_expected,aura_role,carrier_name,carrier_registration').eq('id',activeJob.id).maybeSingle();const c=await contractorCarrier(el('detail_contractor_id')?.value);
