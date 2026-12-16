@@ -8201,7 +8201,7 @@ async function blApprove(){const b=BL.cur,m=el('blMsg');const miss=[];if(!['staf
  const ls=b.lines.filter(l=>Number(l.unit_price));if(!ls.length)miss.push('at least one line with an amount');if(ls.some(l=>!l.category_id))miss.push('a category on every line');
  if(miss.length){m.innerHTML='<div class="err">Still needs: '+esc(miss.join(', '))+'.</div>';return;}
  const btn=el('blGo');btn.disabled=true;m.innerHTML='<div class="muted">Saving and sending to Xero…</div>';if(!await blSave(false)){btn.disabled=false;return;}
- try{const r=await xeroCall({action:'create_bill',bill_id:b.id});m.innerHTML='<div class="ok">✓ In Xero, approved – '+blGbp(r.total)+'.'+(r.warnings?.length?' (Note: '+esc(r.warnings.join('; '))+')':'')+'</div>';BL.count=null;setTimeout(()=>{blClose();renderBillsPage(true);try{renderAttention();}catch(_){}},1200);}
+ try{const r=await xeroCall({action:'create_bill',bill_id:b.id});m.innerHTML='<div class="ok">✓ In Xero, approved – '+blGbp(r.total)+'.'+(b.paid_by==='company_card'?' Left as <b>Awaiting Payment</b> – match it to the card line when you reconcile.':'')+(r.warnings?.length?' (Note: '+esc(r.warnings.join('; '))+')':'')+'</div>';BL.count=null;setTimeout(()=>{blClose();renderBillsPage(true);try{renderAttention();}catch(_){}},1200);}
  catch(e){btn.disabled=false;m.innerHTML='<div class="err">'+esc(e.message||String(e))+'</div>';}}
 async function blReject(){if(!await auraConfirm('Reject this one? It stays in the Rejected tab and nothing goes to Xero.'))return;await db.from('bills').update({status:'rejected'}).eq('id',BL.cur.id);blClose();renderBillsPage(true);}
 /* ---------- staff receipts (anyone, from a job or the bills page) ---------- */

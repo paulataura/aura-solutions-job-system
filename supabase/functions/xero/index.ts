@@ -60,6 +60,7 @@ async function xero(path: string, init: RequestInit = {}) {
   return body;
 }
 
+function cardLabel(n: any) { const t = String(n || ""); return /capital|on tap/i.test(t) ? "Capital on Tap" : /hsbc/i.test(t) ? "HSBC" : (t || "card"); }
 const q = (s: string) => String(s || "").replace(/"/g, '\\"');
 
 const normName = (n: string) => String(n || "").toLowerCase().replace(/&/g, " and ").replace(/\b(limited|ltd|plc|llp|uk|the|co|company)\b/g, " ").replace(/[^a-z0-9]+/g, "");
@@ -552,7 +553,7 @@ Deno.serve(async (req) => {
       const due = b.due_date || (b.paid_by === "account" ? dueDate("30 days EOM", new Date(d0 + "T12:00:00Z")) : d0);
       const inv = await xero("Invoices", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ Invoices: [{
         Type: "ACCPAY", Contact: { ContactID: contactId }, Date: d0, DueDate: due, InvoiceNumber: b.invoice_number || undefined,
-        Reference: ((b.__shop ? b.__shop + " · " : "") + refs.join(" · ")).slice(0, 255), LineAmountTypes: b.amounts_inc_vat ? "Inclusive" : "Exclusive", Status: "AUTHORISED", LineItems: items }] }) });
+        Reference: ((cardAcc ? "Paid by card – " + cardLabel(b.paid_account_name) + " · " : "") + (b.__shop ? b.__shop + " · " : "") + refs.join(" · ")).slice(0, 255), LineAmountTypes: b.amounts_inc_vat ? "Inclusive" : "Exclusive", Status: "AUTHORISED", LineItems: items }] }) });
       const x = inv?.Invoices?.[0];
       if (!x?.InvoiceID) throw new Error("Xero didn't return the bill.");
       const warn: string[] = [];
@@ -563,19 +564,37 @@ Deno.serve(async (req) => {
             await xero(`Invoices/${x.InvoiceID}/Attachments/${encodeURIComponent(nm)}`, { method: "PUT", headers: { "Content-Type": b.file_type || "application/pdf" }, body: bytes }); }
         } catch (e) { warn.push("the file didn't attach: " + (e as Error).message); }
       }
-      let paid = false;
-      if (cardAcc) {
-        try {
-          await xero("Payments", { method: "PUT", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ Payments: [{ Invoice: { InvoiceID: x.InvoiceID }, Account: { AccountID: cardAcc }, Date: d0, Amount: x.Total, Reference: ("Card – " + (b.invoice_number || b.supplier_name || "receipt")).slice(0, 255) }] }) });
-          paid = true;
-        } catch (e) { warn.push("the card payment didn't record – add it in Xero: " + (e as Error).message); }
-      }
-      const how = b.paid_by === "company_card" ? (paid ? `Paid on the card – payment recorded against ${b.paid_account_name || "the card account"}. Reconcile by matching it to the card line in the bank feed.` : "Paid on the company card – record the payment against the card account, then reconcile.") : b.paid_by === "staff" ? `Expense claim – repay ${b.paid_by_name}.` : b.paid_by === "director" ? `Paid personally by ${b.paid_by_name} (director) – post the payment to the Director's Loan Account.` : "Pay to the supplier as normal.";
+      // 16 Dec 2026: card receipts are left Awaiting Payment – matched to the card line when reconciling (no payment added here)
+      const paid = false;
+      const how = b.paid_by === "company_card" ? `Paid by card (${cardLabel(b.paid_account_name)}) – left as Awaiting Payment: match it to the card line when reconciling.` : b.paid_by === "staff" ? `Expense claim – repay ${b.paid_by_name}.` : b.paid_by === "director" ? `Paid personally by ${b.paid_by_name} (director) – post the payment to the Director's Loan Account.` : "Pay to the supplier as normal.";
       const note = ["Checked and approved in the Aura app by " + user.full_name + ".", "For: " + refs.join(", ") + ".", how, b.notes ? "Note: " + b.notes : ""].filter(Boolean).join(" ").slice(0, 2400);
       try { await xero(`Invoices/${x.InvoiceID}/History`, { method: "PUT", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ HistoryRecords: [{ Details: note }] }) }); } catch (e) { warn.push("the note didn't save"); }
       await admin.from("bills").update({ status: "in_xero", xero_bill_id: x.InvoiceID, xero_number: x.InvoiceNumber || null, xero_status: paid ? "PAID" : x.Status, sent_to_xero_at: new Date().toISOString(), approved_by_name: user.full_name, net_total: x.SubTotal, vat_total: x.TotalTax, gross_total: x.Total, updated_at: new Date().toISOString() }).eq("id", b.id);
       if (b.po_id) await admin.from("purchase_orders").update({ supplier_invoice_amount: x.SubTotal, supplier_invoice_number: b.invoice_number || null, supplier_invoice_date: d0, status: "invoiced" }).eq("id", b.po_id);
       return json({ ok: true, xero_bill_id: x.InvoiceID, status: paid ? "PAID" : x.Status, paid, total: x.Total, warnings: warn });
+    }
+
+    if (action === "unpay_card_bill") {
+      // 16 Dec 2026: card receipts already sent in as paid – take the app's payment off so it's Awaiting Payment, to be matched when reconciling
+      const { data: b } = await admin.from("bills").select("*").eq("id", body.bill_id).maybeSingle();
+      if (!b?.xero_bill_id) return json({ error: "Not in Xero." }, 400);
+      if (b.paid_by !== "company_card") return json({ error: "Only for card receipts." }, 400);
+      const xi = (await xero(`Invoices/${b.xero_bill_id}`))?.Invoices?.[0];
+      if (!xi) return json({ error: "Couldn't find this bill in Xero." }, 400);
+      if (xi.Status === "VOIDED" || xi.Status === "DELETED") return json({ error: "Voided / deleted in Xero." }, 400);
+      for (const p of (xi.Payments || [])) {
+        const pd = (await xero(`Payments/${p.PaymentID}`))?.Payments?.[0];
+        if (pd?.IsReconciled) return json({ ok: true, skipped: "already reconciled", status: xi.Status });
+      }
+      let removed = 0;
+      for (const p of (xi.Payments || [])) { await xero(`Payments/${p.PaymentID}`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ Status: "DELETED" }) }); removed++; }
+      const lbl = cardLabel(b.paid_account_name);
+      const ref0 = String(xi.Reference || "").replace(/^Paid by card[^·]*·\s*/, "");
+      const ref = ("Paid by card – " + lbl + " · " + ref0).slice(0, 255);
+      await xero("Invoices", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ Invoices: [{ InvoiceID: b.xero_bill_id, Reference: ref }] }) });
+      try { await xero(`Invoices/${b.xero_bill_id}/History`, { method: "PUT", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ HistoryRecords: [{ Details: `Paid by card (${lbl}). Payment taken off by the Aura app so it can be matched to the card line when reconciling.` }] }) }); } catch (_) {}
+      await admin.from("bills").update({ xero_status: "AUTHORISED", updated_at: new Date().toISOString() }).eq("id", b.id);
+      return json({ ok: true, removed, status: "AUTHORISED" });
     }
 
     if (action === "update_bill") {
@@ -638,17 +657,11 @@ Deno.serve(async (req) => {
       for (const p of pays) await xero(`Payments/${p.PaymentID}`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ Status: "DELETED" }) });
       const upd = await xero("Invoices", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ Invoices: [{
         InvoiceID: b.xero_bill_id, Type: "ACCPAY", Contact: { ContactID: contactId }, Date: d0, DueDate: due, InvoiceNumber: b.invoice_number || undefined,
-        Reference: ((shop ? shop + " · " : "") + refs.join(" · ")).slice(0, 255), LineAmountTypes: b.amounts_inc_vat ? "Inclusive" : "Exclusive", Status: "AUTHORISED", LineItems: items }] }) });
+        Reference: ((cardAcc ? "Paid by card – " + cardLabel(b.paid_account_name) + " · " : "") + (shop ? shop + " · " : "") + refs.join(" · ")).slice(0, 255), LineAmountTypes: b.amounts_inc_vat ? "Inclusive" : "Exclusive", Status: "AUTHORISED", LineItems: items }] }) });
       const x = upd?.Invoices?.[0];
       if (!x?.InvoiceID) throw new Error("Xero didn't return the updated bill.");
       const warn: string[] = [];
-      let paid = false;
-      if (cardAcc) {
-        try {
-          await xero("Payments", { method: "PUT", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ Payments: [{ Invoice: { InvoiceID: x.InvoiceID }, Account: { AccountID: cardAcc }, Date: d0, Amount: x.Total, Reference: ("Card – " + (b.invoice_number || b.supplier_name || "receipt")).slice(0, 255) }] }) });
-          paid = true;
-        } catch (e) { warn.push("the card payment didn't go back on – add it in Xero: " + (e as Error).message); }
-      }
+      const paid = false; // 16 Dec 2026: card receipts stay Awaiting Payment – matched when reconciling
       try { await xero(`Invoices/${x.InvoiceID}/History`, { method: "PUT", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ HistoryRecords: [{ Details: ("Changed in the Aura app by " + user.full_name + ". For: " + refs.join(", ") + ".").slice(0, 2400) }] }) }); } catch (_) { warn.push("the note didn't save"); }
       await admin.from("bills").update({ xero_status: paid ? "PAID" : x.Status, net_total: x.SubTotal, vat_total: x.TotalTax, gross_total: x.Total, updated_at: new Date().toISOString() }).eq("id", b.id);
       return json({ ok: true, status: paid ? "PAID" : x.Status, paid, total: x.Total, warnings: warn });
