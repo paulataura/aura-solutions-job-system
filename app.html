@@ -4043,7 +4043,7 @@ function contractJobLate(j){const today=localDateKey(new Date());if(j.job_date)r
  document.head.appendChild(st);})();
 const isMgmt=()=>['admin','manager'].includes(activeProfile?.role);
 const AURA_NAV=[
- {g:'Work',items:[['jobs','☰','Job Centre'],['calendar','▦','Calendar'],['contracts','📑','Contracts'],['reports','📝','Reports due'],['telemetry','📡','Telemetry']]},
+ {g:'Work',items:[['jobs','☰','Job Centre'],['todo','✅','My to-do list'],['calendar','▦','Calendar'],['contracts','📑','Contracts'],['reports','📝','Reports due'],['telemetry','📡','Telemetry']]},
  {g:'Customers',items:[['customers','👥','Customers & sites'],['forms','✉','Customer forms'],['ratecard','£','Rate card']]},
  {g:'Finance',admin:true,items:[['finance','💷','Finance & POs'],['suppliers','🏭','Suppliers'],['xero','🔗','Xero']]},
  {g:'Setup',items:[['people','♟','People & assignment'],['disposal','🚛','Disposal sites'],['jobtypes','⚙','Job types',true]]}];
@@ -4055,12 +4055,12 @@ function auraNavHtml(){return '<button type="button" class="btn primary" style="
 function renderAuraNav(){if(!isMgmt()){document.body.classList.remove('aura-nav');return;}document.body.classList.add('aura-nav');document.body.classList.toggle('aura-home',typeof centreMode==='undefined'||centreMode==='jobs');
  let side=el('auraSide');if(!side){side=document.createElement('nav');side.id='auraSide';document.body.appendChild(side);}side.innerHTML=auraNavHtml();
  let bot=el('auraBottom');if(!bot){bot=document.createElement('nav');bot.id='auraBottom';document.body.appendChild(bot);}
- bot.innerHTML=[['jobs','☰','Jobs'],['calendar','▦','Calendar'],['contracts','📑','Contracts'],['customers','👥','Customers']].map(i=>'<button type="button" class="'+(auraNavCurrent===i[0]?'active':'')+'" onclick="navGo(\''+i[0]+'\')"><span>'+i[1]+'</span>'+i[2]+'</button>').join('')+'<button type="button" onclick="auraDrawer(true)"><span>≡</span>Menu</button>';
+ bot.innerHTML=[['jobs','☰','Jobs'],['todo','✅','To-do'],['calendar','▦','Calendar'],['contracts','📑','Contracts'],['customers','👥','Customers']].map(i=>'<button type="button" class="'+(auraNavCurrent===i[0]?'active':'')+'" onclick="navGo(\''+i[0]+'\')"><span>'+i[1]+'</span>'+i[2]+'</button>').join('')+'<button type="button" onclick="auraDrawer(true)"><span>≡</span>Menu</button>';
  let dr=el('auraDrawer');if(!dr){dr=document.createElement('div');dr.id='auraDrawer';dr.onclick=e=>{if(e.target===dr)auraDrawer(false);};document.body.appendChild(dr);}dr.innerHTML='<div class="ad-p"><div class="row"><b>Menu</b><button class="mini-btn" type="button" onclick="auraDrawer(false)">✕</button></div>'+auraNavHtml()+'</div>';
  const h=document.querySelector('header');if(h)document.documentElement.style.setProperty('--aura-head',h.getBoundingClientRect().height+'px');
  let at=el('auraAttn');if(!at){at=document.createElement('div');at.id='auraAttn';el('appMain')?.prepend(at);}renderAttention();}
 function auraDrawer(open){el('auraDrawer')?.classList.toggle('open',!!open);}
-async function navGo(key){auraDrawer(false);window.__attnFilter=null;const inDash=!el('dash')?.classList.contains('hidden');if(!inDash){showDashboard();await new Promise(r=>setTimeout(r,50));}
+async function navGo(key){if(key==='todo'){auraDrawer(false);return tdOpen();}auraDrawer(false);window.__attnFilter=null;const inDash=!el('dash')?.classList.contains('hidden');if(!inDash){showDashboard();await new Promise(r=>setTimeout(r,50));}
  const mode={reports:'contracts',forms:'customers',suppliers:'finance',xero:'finance'}[key]||key;window.__navKey=key;try{setCentreMode(mode);}finally{window.__navKey=null;}auraNavCurrent=key;
  if(key==='jobs'&&typeof setJobView==='function')setJobView('active');
  if(key==='forms')setTimeout(()=>el('custFormsBox')?.scrollIntoView({behavior:'smooth'}),350);
@@ -9146,6 +9146,64 @@ async function hrpHtml(){await hrpLoadBills();const R=hrpRange(HRP.range);const 
 (function(){const o=window.renderHirePage;window.renderHirePage=renderHirePage=async function(reload){if(reload)HRP.bills=null;const r=await o.apply(this,arguments);try{if(!isFinanceAdmin())return r;const p=el('hirePanel'),tabs=p?.querySelector('.dashboard-tabs');if(!tabs)return r;
   tabs.insertAdjacentHTML('beforeend','<button class="tabbtn'+(HIRE.tab==='perf'?' active':'')+'" type="button" onclick="HIRE.tab=\'perf\';renderHirePage()">📊 Performance</button>');
   if(HIRE.tab==='perf'){let n=tabs.nextSibling;while(n){const nx=n.nextSibling;n.remove();n=nx;}const w=document.createElement('div');w.id='hrpWrap';w.innerHTML='<div class="muted">Working it out…</div>';tabs.after(w);w.innerHTML=await hrpHtml();}}catch(e){console.warn(e);}return r;};})();
+/* 17 Dec 2026: personal to-do list – each person only sees their own. Chip in the Jobs row, ✅ in the menu and phone bar, ?todo=1 opens it. */
+const TD={items:null,loading:false,showDone:false};
+async function tdLoad(){if(TD.loading)return;TD.loading=true;try{const since=new Date(Date.now()-14*864e5).toISOString();const r=await db.from('user_todos').select('*').or('done_at.is.null,done_at.gte.'+since).order('created_at');if(!r.error)TD.items=r.data||[];}finally{TD.loading=false;}}
+const tdOpenItems=()=>(TD.items||[]).filter(x=>!x.done_at);
+const tdOverdue=x=>!x.done_at&&x.due_date&&x.due_date<localDateKey(new Date());
+function tdDue(x){if(!x.due_date)return '';const t=localDateKey(new Date()),tm=localDateKey(new Date(Date.now()+864e5));const lbl=x.due_date===t?'Today':x.due_date===tm?'Tomorrow':hrFmt(x.due_date);return '<span class="td-due'+(x.due_date<t&&!x.done_at?' late':x.due_date===t?' today':'')+'">'+(x.due_date<t&&!x.done_at?'⚠ ':'📅 ')+esc(lbl)+'</span>';}
+function tdRow(x){return '<div class="td-row'+(x.done_at?' done':'')+'"><input type="checkbox" '+(x.done_at?'checked':'')+' onchange="tdTick(\''+x.id+'\',this.checked)" aria-label="Done"><div class="td-txt" id="tdTxt_'+x.id+'" onclick="tdEdit(\''+x.id+'\')">'+esc(x.text).replace(/\n/g,'<br>')+' '+tdDue(x)+'</div><button class="td-x" type="button" title="Delete" onclick="tdDel(\''+x.id+'\')">✕</button></div>';}
+function tdHtml(){const all=TD.items||[],t=localDateKey(new Date());const open=all.filter(x=>!x.done_at),done=all.filter(x=>x.done_at).sort((a,b)=>b.done_at.localeCompare(a.done_at));
+ const g=(title,list,cls)=>list.length?'<div class="td-g'+(cls?' '+cls:'')+'">'+title+' <span>'+list.length+'</span></div>'+list.map(tdRow).join(''):'';
+ const by=(a,b)=>(a.due_date||'9999').localeCompare(b.due_date||'9999')||a.created_at.localeCompare(b.created_at);
+ const late=open.filter(x=>x.due_date&&x.due_date<t).sort(by),today=open.filter(x=>x.due_date===t),soon=open.filter(x=>x.due_date&&x.due_date>t).sort(by),nod=open.filter(x=>!x.due_date);
+ return '<div class="td-add"><textarea id="tdNew" rows="1" placeholder="Add something – e.g. Quote Mr Smith for 3 gullies" onkeydown="if(event.key===\'Enter\'&&!event.shiftKey){event.preventDefault();tdAdd();}" oninput="this.style.height=\'auto\';this.style.height=this.scrollHeight+\'px\'"></textarea>'
+  +'<div class="td-addrow"><span class="muted" style="font-size:12.5px">When?</span><button type="button" class="td-when" data-d="" onclick="tdWhen(this)">No date</button><button type="button" class="td-when" data-d="'+t+'" onclick="tdWhen(this)">Today</button><button type="button" class="td-when" data-d="'+localDateKey(new Date(Date.now()+864e5))+'" onclick="tdWhen(this)">Tomorrow</button><input type="date" id="tdDate" onchange="document.querySelectorAll(\'.td-when\').forEach(b=>b.classList.remove(\'on\'))"><button class="btn primary" type="button" onclick="tdAdd()" style="margin-left:auto">＋ Add</button></div></div>'
+  +(open.length?g('⚠ Overdue',late,'late')+g('Today',today)+g('Coming up',soon)+g('Any time',nod):'<div class="muted" style="padding:14px 2px">Nothing on your list. ✓</div>')
+  +(done.length?'<button type="button" class="td-g td-donebtn" onclick="TD.showDone=!TD.showDone;tdRender()">'+(TD.showDone?'▾':'▸')+' Done – last 2 weeks <span>'+done.length+'</span></button>'+(TD.showDone?done.map(tdRow).join(''):''):'')
+  +'<div class="muted" style="font-size:12px;margin-top:12px">Only you can see your list. Tip: on your phone, add <b>app.aurasolutions.co.uk/app?todo=1</b> to your home screen to jump straight here.</div>';}
+function tdWhen(b){document.querySelectorAll('.td-when').forEach(x=>x.classList.toggle('on',x===b));const d=el('tdDate');if(d)d.value=b.dataset.d||'';}
+async function tdOpen(){let o=el('tdOverlay');if(!o){o=document.createElement('div');o.id='tdOverlay';o.className='td-ov';o.onclick=e=>{if(e.target===o)tdClose();};document.body.appendChild(o);}
+ o.innerHTML='<div class="td-p"><div class="row" style="align-items:center"><h2 style="margin:0">✅ My to-do list</h2><button class="mini-btn" type="button" onclick="tdClose()">✕ Close</button></div><div id="tdBody"><div class="muted">Loading…</div></div></div>';o.style.display='flex';
+ await tdLoad();tdRender();setTimeout(()=>el('tdNew')?.focus(),50);}
+function tdClose(){const o=el('tdOverlay');if(o)o.style.display='none';try{renderAttention();}catch(_){}}
+function tdRender(){const b=el('tdBody');if(!b)return;const keep=el('tdNew')?.value||'',kd=el('tdDate')?.value||'';b.innerHTML=tdHtml();if(el('tdNew'))el('tdNew').value=keep;if(el('tdDate'))el('tdDate').value=kd;try{renderAttention();}catch(_){}}
+async function tdAdd(){const i=el('tdNew'),txt=(i?.value||'').trim();if(!txt){i?.focus();return;}const d=el('tdDate')?.value||null;
+ const r=await db.from('user_todos').insert({text:txt,due_date:d}).select().single();if(r.error){alert('Could not add it: '+r.error.message);return;}
+ (TD.items=TD.items||[]).push(r.data);i.value='';i.style.height='auto';tdRender();el('tdNew')?.focus();}
+async function tdTick(id,on){const x=(TD.items||[]).find(y=>y.id===id);if(!x)return;const v=on?new Date().toISOString():null;const r=await db.from('user_todos').update({done_at:v,updated_at:new Date().toISOString()}).eq('id',id);if(r.error){alert('Could not save: '+r.error.message);return;}x.done_at=v;setTimeout(tdRender,on?250:0);}
+async function tdDel(id){const r=await db.from('user_todos').delete().eq('id',id);if(r.error){alert('Could not delete: '+r.error.message);return;}TD.items=(TD.items||[]).filter(y=>y.id!==id);tdRender();}
+function tdEdit(id){const x=(TD.items||[]).find(y=>y.id===id),d=el('tdTxt_'+id);if(!x||!d||d.querySelector('textarea'))return;
+ d.onclick=null;d.innerHTML='<textarea rows="2" style="width:100%">'+esc(x.text)+'</textarea><div style="display:flex;gap:6px;align-items:center;margin-top:4px;flex-wrap:wrap"><input type="date" value="'+(x.due_date||'')+'" style="width:auto"><button class="mini-btn" type="button">Save</button><button class="mini-btn" type="button">Cancel</button></div>';
+ const ta=d.querySelector('textarea'),dt=d.querySelector('input[type=date]'),[sv,cn]=d.querySelectorAll('button');ta.focus();
+ sv.onclick=async e=>{e.stopPropagation();const t=ta.value.trim();if(!t)return;const r=await db.from('user_todos').update({text:t,due_date:dt.value||null,updated_at:new Date().toISOString()}).eq('id',id);if(r.error){alert('Could not save: '+r.error.message);return;}x.text=t;x.due_date=dt.value||null;tdRender();};
+ cn.onclick=e=>{e.stopPropagation();tdRender();};}
+(function(){const o=window.renderAttention;window.renderAttention=renderAttention=function(){const r=o.apply(this,arguments);try{const at=el('auraAttn');if(!at||!isMgmt())return r;if(TD.items===null){if(!TD.loading)tdLoad().then(()=>renderAttention());return r;}
+  const row=at.querySelector('.aa-row'),open=tdOpenItems(),late=open.filter(tdOverdue).length,t=localDateKey(new Date()),today=open.filter(x=>x.due_date===t).length;
+  const chip='<button type="button" class="td-chip'+(late?' late':'')+'" onclick="tdOpen()" title="Your own to-do list">✅ My to-do'+(open.length?'<b>'+open.length+'</b>':' ＋')+(late?'<i>'+late+' overdue</i>':today?'<i>'+today+' today</i>':'')+'</button>';
+  if(row){const t0=row.querySelector('.aa-t');t0?t0.insertAdjacentHTML('afterend',chip):row.insertAdjacentHTML('afterbegin',chip);}else at.insertAdjacentHTML('afterbegin',chip);}catch(e){console.warn(e);}return r;};})();
+(function(){try{if(/[?&]todo=1/.test(location.search)){const go=()=>{if(typeof db!=='undefined'&&document.body.classList.contains('aura-nav'))tdOpen();else setTimeout(go,500);};setTimeout(go,800);}}catch(_){}})();
+(function(){const st=document.createElement('style');st.textContent=`
+.td-ov{position:fixed;inset:0;background:rgba(15,25,18,.45);z-index:9000;display:none;align-items:flex-start;justify-content:center;padding:4vh 10px;overflow:auto}
+.td-p{background:#fff;border-radius:14px;width:100%;max-width:620px;padding:16px 18px 18px;box-shadow:0 12px 40px rgba(0,0,0,.25)}
+.td-add{border:1px solid var(--line);border-radius:10px;padding:8px 10px;margin:12px 0 8px;background:#f7faf7}
+.td-add textarea{width:100%;border:0;background:transparent;font-size:16px;resize:none;outline:none;padding:4px 2px;margin:0}
+.td-addrow{display:flex;gap:6px;align-items:center;flex-wrap:wrap;margin-top:4px}
+.td-addrow input[type=date]{width:auto;padding:4px 6px;margin:0;font-size:13px}
+.td-when{border:1px solid var(--line);background:#fff;border-radius:999px;padding:3px 10px;font-size:12.5px;cursor:pointer}
+.td-when.on{background:#1f5c2c;color:#fff;border-color:#1f5c2c}
+.td-g{display:block;width:100%;text-align:left;font-weight:800;font-size:13px;text-transform:uppercase;letter-spacing:.03em;color:#2c3e30;margin:14px 0 4px;border:0;background:none;padding:0}
+.td-g span{color:#6b7a6e;font-weight:700}.td-g.late{color:#b42318}.td-donebtn{cursor:pointer;color:#6b7a6e}
+.td-row{display:flex;gap:10px;align-items:flex-start;padding:9px 4px;border-bottom:1px solid #edf1ee}
+.td-row input[type=checkbox]{width:22px;height:22px;margin:1px 0 0;flex:0 0 auto;accent-color:#1f5c2c;cursor:pointer}
+.td-txt{flex:1;font-size:15px;line-height:1.35;cursor:text;word-break:break-word}
+.td-row.done .td-txt{color:#8a978d;text-decoration:line-through}
+.td-x{border:0;background:none;color:#9aa69d;font-size:15px;cursor:pointer;padding:2px 4px}.td-x:hover{color:#b42318}
+.td-due{display:inline-block;font-size:12px;font-weight:700;color:#53645a;background:#eef3ef;border-radius:999px;padding:1px 8px;margin-left:4px;white-space:nowrap}
+.td-due.today{background:#e3f1e6;color:#1f5c2c}.td-due.late{background:#fde7e5;color:#b42318}
+#auraAttn .td-chip{background:#1f5c2c!important;color:#fff!important;border-color:#1f5c2c!important}
+#auraAttn .td-chip b{background:#fff;color:#1f5c2c}#auraAttn .td-chip.late{background:#b42318!important;border-color:#b42318!important}#auraAttn .td-chip.late b{color:#b42318}
+#auraAttn .td-chip i{font-style:normal;font-size:11.5px;margin-left:6px;opacity:.9}`;document.head.appendChild(st);})();
 /* 24 Nov 2026: charge lines take several lines of text (Enter for a new line) – each line goes onto the Xero invoice */
 (function(){const st=document.createElement('style');st.textContent='textarea.jc-desc{width:100%;min-height:42px;resize:vertical;line-height:1.35;font:inherit;padding:9px 12px;overflow:hidden}';document.head.appendChild(st);
  new MutationObserver(()=>{document.querySelectorAll('textarea.jc-desc:not([data-sz])').forEach(t=>{t.dataset.sz=1;t.style.height='auto';t.style.height=t.scrollHeight+'px';});}).observe(document.documentElement,{childList:true,subtree:true});})();
