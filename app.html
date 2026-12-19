@@ -844,7 +844,7 @@ async function confirmArrival(){
    await persistJobStatus('on_site');
    el('arrivalPhotoNoteModal').classList.add('hidden');btn.disabled=false;
    el('arrivalCapture').classList.add('hidden');
-   el('arrival_photo').value='';
+   el('arrival_photo').value='';try{cancelArrivalPhoto();}catch(_){} /* 19 Dec 2026: the next visit starts with no picture selected */
    // Rebuild every status-dependent work panel now that the job is on site.
    // These panels were initially loaded while the job was still issued.
    renderWorkflow();
@@ -7394,7 +7394,7 @@ async function vwInject(){const cap=el('arrivalCapture');const office=['admin','
  const today=localDateKey(new Date());const date=(saved?.arrive||'').slice(0,10)||s.cur?.planned_date||activeJob.job_date||today;const arr=(saved?.arrive||'').slice(11,16)||String(activeJob.job_time||'08:00').slice(0,5);const fin=(saved?.finish||'').slice(11,16)||vwAdd(date,arr,60);
  /* a visit from an earlier day uses that day straight away; a visit today records the real times unless you change them */
  if(saved)window.__officeTimes=saved;else if(date<today)vwSet(visitId,date,arr,fin,false);else window.__officeTimes=null;
- const h=cap.querySelector('h2,h3');if(h&&multi&&!h.dataset.vw){h.dataset.vw='1';h.textContent=h.textContent.replace(/\s*–\s*Visit.*$/,'')+' – Visit '+s.n+(date?' · '+vFmtDay(date):'');}
+ const h=cap.querySelector('h2,h3');if(h&&multi){h.dataset.vw='1';h.textContent=h.textContent.replace(/\s*–\s*Visit.*$/,'')+' – Visit '+s.n+(date?' · '+vFmtDay(date):'');}
  cap.insertAdjacentHTML('afterbegin','<div id="vwBox" class="saved-site-card" style="margin:0 0 12px;border:2px solid #2f6b3a;background:#f3faf3"><b>🗓 When was this visit?</b> <span class="muted" style="font-size:13px">Office only – these go on the job card and WTN.</span>'
   +'<div style="display:flex;gap:10px;flex-wrap:wrap;margin-top:8px"><div class="field" style="margin:0"><label for="vwDate">Date</label><input id="vwDate" type="date" max="'+today+'" value="'+date+'"></div><div class="field" style="margin:0"><label for="vwArr">Arrived</label><input id="vwArr" type="time" value="'+arr+'"></div><div class="field" style="margin:0"><label for="vwFin">Left site</label><input id="vwFin" type="time" value="'+fin+'"></div></div><div id="vwMsg" class="muted" style="font-size:12.5px;margin-top:4px">'+(window.__officeTimes?'✓ This visit will be recorded on '+esc(vFmtDay(date))+'.':'Today\'s visit – the real times are recorded as you go, unless you change these.')+'</div></div>');
  ['vwDate','vwArr','vwFin'].forEach(id=>el(id).addEventListener('change',()=>{const d=el('vwDate').value,a=el('vwArr').value,f=el('vwFin').value;if(!d||!a||!f)return;if(f<a){el('vwMsg').innerHTML='<span style="color:#b42318">Left site is before arrived.</span>';return;}vwSet(visitId,d,a,f,true);el('vwMsg').textContent='✓ This visit will be recorded on '+vFmtDay(d)+', '+a+'–'+f+'.';}));}
