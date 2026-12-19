@@ -806,6 +806,7 @@ function arrivalPhotoChosen(){
  if(requirement){requirement.textContent='🟢 Arrival picture selected';requirement.style.background='#edf7ef';requirement.style.borderColor='#b8d7be';requirement.style.color='#166534';}
  el('arrivalPhotoNote').value='';
  el('arrivalPhotoNoteMsg').innerHTML='';
+ const sb=el('saveArrivalPhotoBtn');if(sb)sb.disabled=false; /* 19 Dec 2026: re-arm the button – it stayed off after the previous visit's save */
  el('arrivalPhotoNoteModal').classList.remove('hidden');
 }
 function cancelArrivalPhoto(){
@@ -841,7 +842,7 @@ async function confirmArrival(){
    if(visitErr) throw visitErr;
    try{const vq=await db.from('job_visits').select('id').eq('job_id',activeJob.id).order('created_at',{ascending:false}).limit(1);if(vq.data?.[0])await db.from('job_files').update({visit_id:vq.data[0].id}).eq('id',ins.data.id);}catch(_){} /* the arrival picture belongs to this visit */
    await persistJobStatus('on_site');
-   el('arrivalPhotoNoteModal').classList.add('hidden');
+   el('arrivalPhotoNoteModal').classList.add('hidden');btn.disabled=false;
    el('arrivalCapture').classList.add('hidden');
    el('arrival_photo').value='';
    // Rebuild every status-dependent work panel now that the job is on site.
