@@ -4388,7 +4388,7 @@ async function tpLoad(job,create){const ex=await db.from('job_reports').select('
  const tid=await tpTemplateIdFor(job);if(!tid)return null;const t=(await loadReportTemplates()).find(x=>x.id===tid)||(await db.from('report_templates').select('*').eq('id',tid).maybeSingle()).data;if(!t)return null;
  const row={job_id:job.id,template_id:t.id,template:{name:t.name,kind:t.kind,sections:t.sections},answers:{}};if(!create)return row;
  const ins=await db.from('job_reports').upsert(row).select('*').single();return ins.data||row;}
-function tpCanSite(){return isMgmt()||(activeJob&&activeJob.assigned_to===activeSession?.user?.id&&['on_site','accepted','issued','completed'].includes(activeJob.status));}
+function tpCanSite(){return isMgmt()||(activeJob&&activeJob.assigned_to===activeSession?.user?.id&&['on_site','completed'].includes(activeJob.status));}
 function tpAllItems(t,where){return (t.sections||[]).filter(s=>!where||s.where===where).flatMap(s=>s.items||[]);}
 function tpAnswered(it,a){a=a||{};if(['contract_summary'].includes(it.type))return true;if(it.type==='photo')return (a.files||[]).length>0;if(it.type==='telemetry')return !!a.working;if(it.type==='standby')return !!a.called;return a.v!=null&&a.v!=='';}
 async function renderTplPanel(){const host=el('jobDetail');let p=el('tplPanel');const j=activeJob;if(!j){p?.remove();return;}
@@ -9204,6 +9204,15 @@ function tdEdit(id){const x=(TD.items||[]).find(y=>y.id===id),d=el('tdTxt_'+id);
 #auraAttn .td-chip{background:#1f5c2c!important;color:#fff!important;border-color:#1f5c2c!important}
 #auraAttn .td-chip b{background:#fff;color:#1f5c2c}#auraAttn .td-chip.late{background:#b42318!important;border-color:#b42318!important}#auraAttn .td-chip.late b{color:#b42318}
 #auraAttn .td-chip i{font-style:normal;font-size:11.5px;margin-left:6px;opacity:.9}`;document.head.appendChild(st);})();
+/* 19 Dec 2026: signed-in operative screen – arrival first. The report's on-site questions sit under the arrival photo (not above it),
+   then the on-site work; operatives can only fill them once they've arrived (job on site). */
+function tpPlace(){try{const p=el('tplPanel'),a=el('arrivalSection');if(!p||!a||!tpCtx)return;if(tpIsMonthly(tpCtx.rep.template)&&isMgmt())return;
+ const w=el('cleanOperatorPanel');
+ if(!isMgmt()&&!tpCanSite()){const cap=el('arrivalCapture')||a;if(p.nextElementSibling!==cap)cap.before(p);}  // not arrived yet: brief readable at the top, questions locked
+ else{if(a.nextElementSibling!==p)a.after(p);if(w&&p.nextElementSibling!==w)p.after(w);}
+ if(!isMgmt()&&!tpCanSite()&&!p.querySelector('.tp-lock'))p.insertAdjacentHTML('afterbegin','<div class="tp-lock" style="margin:0 0 10px;padding:9px 12px;border-radius:9px;background:#fff6e5;border:1px solid #edd3a1;color:#7a4d0b;font-weight:700">📷 Take the arrival photo first – the questions below open once you\'ve arrived on site.</div>');}catch(e){console.warn(e);}}
+(function(){const o=window.renderTplPanel;window.renderTplPanel=renderTplPanel=async function(){const r=await o.apply(this,arguments);tpPlace();return r;};})();
+(function(){const o=window.tpRender;window.tpRender=tpRender=function(){const r=o.apply(this,arguments);tpPlace();return r;};})();
 /* 24 Nov 2026: charge lines take several lines of text (Enter for a new line) – each line goes onto the Xero invoice */
 (function(){const st=document.createElement('style');st.textContent='textarea.jc-desc{width:100%;min-height:42px;resize:vertical;line-height:1.35;font:inherit;padding:9px 12px;overflow:hidden}';document.head.appendChild(st);
  new MutationObserver(()=>{document.querySelectorAll('textarea.jc-desc:not([data-sz])').forEach(t=>{t.dataset.sz=1;t.style.height='auto';t.style.height=t.scrollHeight+'px';});}).observe(document.documentElement,{childList:true,subtree:true});})();
