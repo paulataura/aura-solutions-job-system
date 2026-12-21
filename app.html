@@ -6531,7 +6531,7 @@ async function jcRepeatVisits(kind){const arr=kind==='c'?JC.costs:JC.lines;const
 function hireForecastEnd(h){if(h.end_date)return {date:h.end_date,why:'off hire'};if(h.forecast_end)return {date:h.forecast_end,why:'predicted stop'};
  const t=hrToday(),from=h.billed_to?hrAdd(h.billed_to,1):h.start_date,base=from>t?from:t;
  if(h.billing==='weekly'){let s=from;while(hrAdd(s,6)<base)s=hrAdd(s,7);return {date:hrAdd(s,6),why:'end of this week\'s invoice'};}
- if(h.month_cycle==='hire_date'||h.month_cycle==='four_weekly'){let s=from,g=0;while(g++<600&&hrPeriodEnd(h,s)<base)s=hrMonthAdd(s,1);return {date:hrPeriodEnd(h,s),why:'end of this month\'s invoice'};}
+ if(h.month_cycle==='hire_date'||h.month_cycle==='four_weekly'){let s=from,g=0;while(g++<600&&hrPeriodEnd(h,s)<base)s=hrMonthAdd(s,1);return {date:hrPeriodEnd(h,s),why:h.month_cycle==='four_weekly'?'end of the next 4-week period':'end of this month\'s invoice'};}
  return {date:hrMonthEnd(base),why:'end of this month\'s invoice'};}
 function hireForecast(h){if(!h||h.status==='closed')return null;const from=h.billed_to?hrAdd(h.billed_to,1):h.start_date,end=hireForecastEnd(h),to=end.date;if(!from||to<from)return {from,to,why:end.why,periods:[],rev:0,cost:0};
  const items=HIRE.items.filter(x=>x.hire_id===h.id),hm=hrMoney('hire',h.id);const periods=[];let p=from,guard=0;
@@ -6544,7 +6544,7 @@ function hireForecast(h){if(!h||h.status==='closed')return null;const from=h.bil
  return {from,to,why:end.why,periods,rev:periods.reduce((a,x)=>a+x.rev,0),cost:periods.reduce((a,x)=>a+x.cost,0)};}
 function hireForecastHtml(h,compact){const f=hireForecast(h);if(!f)return '';const pr=f.rev-f.cost,pc=f.rev?pr/f.rev*100:null;
  if(compact)return f.rev?'<div class="muted" style="font-size:12px;margin-top:3px">Forecast to '+esc(hrFmt(f.to))+': <b>'+hrGbp(f.rev)+'</b> · profit '+hrGbp(pr)+'</div>':'';
- return '<div class="hr-sec" style="border:1px solid #9cc0ea;background:#f4f8ff"><div class="row" style="align-items:center;flex-wrap:wrap;gap:8px"><h3 style="margin:0;color:#1d4f86">📈 Forecast</h3><div class="muted" style="font-size:13px">'+esc(hrFmt(f.from))+' to <b>'+esc(hrFmt(f.to))+'</b> ('+esc(f.why)+')</div></div>'
+ return '<div class="hr-sec" style="border:1px solid #9cc0ea;background:#f4f8ff"><div class="row" style="align-items:center;flex-wrap:wrap;gap:8px"><h3 style="margin:0;color:#1d4f86">📈 Forecast</h3><div class="muted" style="font-size:13px">'+esc(hrFmt(f.from))+' to <b>'+esc(hrFmt(f.to))+'</b> ('+esc(f.why)+')'+(f.periods[0]?' · <b>next invoice due '+esc(hrFmt(h.bill_in_advance?f.periods[0].start:f.periods[0].end))+'</b>'+(h.bill_in_advance?' (in advance)':''):'')+'</div></div>'
   +'<div class="jcost-bar"><span>Revenue to come<b>'+hrGbp(f.rev)+'</b></span><span>Cost to come<b>'+hrGbp(f.cost)+'</b></span><span class="'+(pr>=0?'good':'bad')+'">Profit<b>'+hrGbp(pr)+'</b></span><span class="'+(pc==null?'':pc>=25?'good':pc>=10?'warn':'bad')+'">Margin<b>'+(pc==null?'–':pc.toFixed(0)+'%')+'</b></span><span>Invoices<b>'+f.periods.length+' × '+(h.billing==='weekly'?'weekly':'monthly')+'</b></span></div>'
   +(h.end_date?'':'<div style="display:flex;gap:8px;align-items:end;flex-wrap:wrap;margin-top:8px"><div class="field" style="margin:0"><label style="font-size:12px">Predicted stop date</label><input type="date" value="'+esc(h.forecast_end||'')+'" onchange="hireForecastSet(\''+h.id+'\',this.value||null)"></div><div class="muted" style="font-size:12px;flex:1;min-width:200px">Leave it empty and the forecast runs to the '+(h.billing==='weekly'?'end of the current week\'s':'end of this month\'s')+' invoice. Set it if you expect the kit to stay out longer. This feeds the cashflow forecast.</div></div>')+'</div>';}
 async function hireForecastSet(id,d){const r=await db.from('hires').update({forecast_end:d}).eq('id',id);if(r.error){alert(r.error.message);return;}await hireRefresh();}
@@ -9273,6 +9273,9 @@ document.addEventListener('focusout',e=>{if(e.target?.id==='carrier_name')carrie
 document.addEventListener('change',e=>{if(e.target?.id==='carrier_name')carrierMatch();if(e.target?.id==='aura_role')carriersWire();});
 (function(){const o=window.showCreateJob;if(typeof o==='function')window.showCreateJob=function(){const r=o.apply(this,arguments);setTimeout(()=>carriersWire(),500);return r;};})();
 setTimeout(()=>{if(el('carrier_name'))carriersWire();},4000);
+/* 21 Dec 2026: hire data loaded before the app knew you're a finance admin had no prices (forecasts, invoices showed £0) – it now reloads once finance is known */
+(function(){try{let ld=!!HIRE.loaded,fin=false;Object.defineProperty(HIRE,'loaded',{configurable:true,get(){return ld&&(fin||!isFinanceAdmin());},set(v){ld=!!v;}});
+ const o=window.hireLoad;window.hireLoad=hireLoad=async function(){const f=isFinanceAdmin();const r=await o.apply(this,arguments);fin=f;return r;};}catch(e){console.warn(e);}})();
 /* 24 Nov 2026: charge lines take several lines of text (Enter for a new line) – each line goes onto the Xero invoice */
 (function(){const st=document.createElement('style');st.textContent='textarea.jc-desc{width:100%;min-height:42px;resize:vertical;line-height:1.35;font:inherit;padding:9px 12px;overflow:hidden}';document.head.appendChild(st);
  new MutationObserver(()=>{document.querySelectorAll('textarea.jc-desc:not([data-sz])').forEach(t=>{t.dataset.sz=1;t.style.height='auto';t.style.height=t.scrollHeight+'px';});}).observe(document.documentElement,{childList:true,subtree:true});})();
