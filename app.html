@@ -9257,6 +9257,18 @@ async function jobSicFill(){try{const f=el('planned_sic_code');if(!f)return;if(f
 (function(){const o=window.applyCustomerSite;window.applyCustomerSite=applyCustomerSite=async function(){const r=await o.apply(this,arguments);if(!editingJobId)await jobSicFill();return r;};})();
 document.addEventListener('input',e=>{if(e.target?.id==='planned_sic_code'){e.target.dataset.auto='';e.target.closest('.field')?.querySelector('.sic-auto')?.remove();}});
 document.addEventListener('change',e=>{if(e.target?.id==='customer_id'&&!editingJobId)setTimeout(jobSicFill,900);});
+/* 21 Dec 2026: carrier name on a job is picked from known carriers (contractors with a carrier licence + carriers used before) and fills the carrier number */
+let CARRIERS=null;
+async function carriersLoad(force){if(CARRIERS&&!force)return CARRIERS;const [c,j]=await Promise.all([db.from('contractors').select('company_name,waste_carrier_registration').eq('active',true).not('waste_carrier_registration','is',null),db.from('jobs').select('carrier_name,carrier_registration,updated_at').not('carrier_registration','is',null).order('updated_at',{ascending:false}).limit(400)]);
+ const m=new Map();(c.data||[]).forEach(x=>{const n=String(x.company_name||'').trim();if(n&&x.waste_carrier_registration)m.set(n.toLowerCase(),{name:n,reg:x.waste_carrier_registration});});
+ (j.data||[]).forEach(x=>{const n=String(x.carrier_name||'').trim(),r=String(x.carrier_registration||'').trim();if(n&&r&&!m.has(n.toLowerCase()))m.set(n.toLowerCase(),{name:n,reg:r});});CARRIERS=[...m.values()].sort((a,b)=>a.name.localeCompare(b.name));return CARRIERS;}
+async function carriersWire(){try{const n=el('carrier_name');if(!n)return;const L=await carriersLoad();let dl=el('carrierList');if(!dl){dl=document.createElement('datalist');dl.id='carrierList';document.body.appendChild(dl);}
+ dl.innerHTML=L.map(x=>'<option value="'+esc(x.name)+'" label="'+esc(x.reg)+'"></option>').join('');n.setAttribute('list','carrierList');n.setAttribute('autocomplete','off');if(!n.placeholder)n.placeholder='Start typing – e.g. MRMS';}catch(e){console.warn('carriers',e);}}
+function carrierMatch(){const n=el('carrier_name'),r=el('carrier_registration');if(!n||!r||!CARRIERS)return;const x=CARRIERS.find(c=>c.name.toLowerCase()===n.value.trim().toLowerCase());if(x&&(!r.value.trim()||r.dataset.auto)){r.value=x.reg;r.dataset.auto='1';}}
+document.addEventListener('input',e=>{if(e.target?.id==='carrier_name')carrierMatch();if(e.target?.id==='carrier_registration')e.target.dataset.auto='';});
+document.addEventListener('change',e=>{if(e.target?.id==='carrier_name')carrierMatch();if(e.target?.id==='aura_role')carriersWire();});
+(function(){const o=window.showCreateJob;if(typeof o==='function')window.showCreateJob=function(){const r=o.apply(this,arguments);setTimeout(()=>carriersWire(),500);return r;};})();
+setTimeout(()=>{if(el('carrier_name'))carriersWire();},4000);
 /* 24 Nov 2026: charge lines take several lines of text (Enter for a new line) – each line goes onto the Xero invoice */
 (function(){const st=document.createElement('style');st.textContent='textarea.jc-desc{width:100%;min-height:42px;resize:vertical;line-height:1.35;font:inherit;padding:9px 12px;overflow:hidden}';document.head.appendChild(st);
  new MutationObserver(()=>{document.querySelectorAll('textarea.jc-desc:not([data-sz])').forEach(t=>{t.dataset.sz=1;t.style.height='auto';t.style.height=t.scrollHeight+'px';});}).observe(document.documentElement,{childList:true,subtree:true});})();
