@@ -9264,8 +9264,12 @@ async function carriersLoad(force){if(CARRIERS&&!force)return CARRIERS;const [c,
  (j.data||[]).forEach(x=>{const n=String(x.carrier_name||'').trim(),r=String(x.carrier_registration||'').trim();if(n&&r&&!m.has(n.toLowerCase()))m.set(n.toLowerCase(),{name:n,reg:r});});CARRIERS=[...m.values()].sort((a,b)=>a.name.localeCompare(b.name));return CARRIERS;}
 async function carriersWire(){try{const n=el('carrier_name');if(!n)return;const L=await carriersLoad();let dl=el('carrierList');if(!dl){dl=document.createElement('datalist');dl.id='carrierList';document.body.appendChild(dl);}
  dl.innerHTML=L.map(x=>'<option value="'+esc(x.name)+'" label="'+esc(x.reg)+'"></option>').join('');n.setAttribute('list','carrierList');n.setAttribute('autocomplete','off');if(!n.placeholder)n.placeholder='Start typing – e.g. MRMS';}catch(e){console.warn('carriers',e);}}
-function carrierMatch(){const n=el('carrier_name'),r=el('carrier_registration');if(!n||!r||!CARRIERS)return;const x=CARRIERS.find(c=>c.name.toLowerCase()===n.value.trim().toLowerCase());if(x&&(!r.value.trim()||r.dataset.auto)){r.value=x.reg;r.dataset.auto='1';}}
+const carrierNorm=t=>String(t||'').toLowerCase().replace(/&/g,' and ').replace(/\b(ltd|limited|plc|llp|uk|group|solutions?|services?|the)\b/g,' ').replace(/[^a-z0-9]+/g,'');
+async function carrierMatch(){const n=el('carrier_name'),r=el('carrier_registration');if(!n||!r)return;if(!CARRIERS){try{await carriersLoad();}catch(_){return;}}const v=carrierNorm(n.value);if(!v){if(r.dataset.auto){r.value='';r.dataset.auto='';}return;}
+ const x=CARRIERS.find(c=>c.name.toLowerCase()===n.value.trim().toLowerCase())||CARRIERS.find(c=>carrierNorm(c.name)===v);
+ if(x&&(!r.value.trim()||r.dataset.auto)){r.value=x.reg;r.dataset.auto='1';}}
 document.addEventListener('input',e=>{if(e.target?.id==='carrier_name')carrierMatch();if(e.target?.id==='carrier_registration')e.target.dataset.auto='';});
+document.addEventListener('focusout',e=>{if(e.target?.id==='carrier_name')carrierMatch();});
 document.addEventListener('change',e=>{if(e.target?.id==='carrier_name')carrierMatch();if(e.target?.id==='aura_role')carriersWire();});
 (function(){const o=window.showCreateJob;if(typeof o==='function')window.showCreateJob=function(){const r=o.apply(this,arguments);setTimeout(()=>carriersWire(),500);return r;};})();
 setTimeout(()=>{if(el('carrier_name'))carriersWire();},4000);
