@@ -1870,7 +1870,7 @@ async function loadCustomerSites(){
  if(!select)return;
  if(!customerId){select.disabled=true;select.innerHTML='<option value="">Select a customer first</option>';if(hint)hint.textContent='Choose a saved site, or use Google below to find a new site.';return;}
  select.disabled=true;select.innerHTML='<option value="">Loading saved sites…</option>';
- const {data,error}=await db.from('customer_sites').select('id,site_name,site_address,postcode,site_latitude,site_longitude,google_place_id,what3words,site_location_notes,site_contact_name,site_contact_phone').eq('customer_id',customerId).eq('active',true).order('site_name');
+ const {data,error}=await db.from('customer_sites').select('id,site_name,site_address,postcode,site_latitude,site_longitude,google_place_id,what3words,site_location_notes,site_contact_name,site_contact_phone,sic_code').eq('customer_id',customerId).eq('active',true).order('site_name');
  if(error){select.innerHTML='<option value="">Search Google / enter a new site</option>';select.disabled=false;if(hint)hint.textContent='Saved sites are not available yet. You can still use Google or enter the site manually.';return;}
  customerSites=data||[];
  select.innerHTML='<option value="">Search Google / enter a new site</option>'+customerSites.map(x=>`<option value="${x.id}">${esc(x.site_name)}${x.postcode?' — '+esc(x.postcode):''}</option>`).join('');
@@ -9248,6 +9248,15 @@ async function apcSave(input,visitId,fileId,oldPath){const f=input.files?.[0];if
   else{const r=await db.from('job_files').insert({job_id:activeJob.id,visit_id:visitId,file_type:'arrival_photo',file_name:f.name||'arrival-photo.jpg',storage_path:path,uploaded_by:activeSession.user.id,taken_at:taken});if(r.error)throw r.error;}
   await apcRender();const m2=el('apcMsg');if(m2)m2.innerHTML='<div class="ok">✓ Arrival picture saved.</div>';}catch(e){m.innerHTML='<div class="err">Could not save: '+esc(e.message||String(e))+'</div>';}finally{input.value='';}}
 (function(){const o=window.openJob;window.openJob=openJob=async function(){const r=await o.apply(this,arguments);try{el('apcCard')?.remove();await apcRender();}catch(_){}return r;};})();
+/* 21 Dec 2026: the producer's SIC code comes from the saved site (or the customer) when creating a job – it goes on the WTN */
+async function jobSicFill(){try{const f=el('planned_sic_code');if(!f)return;if(f.value.trim()&&f.dataset.auto!=='1')return;
+ const sid=el('customer_site_id')?.value||'',site=sid?(customerSites||[]).find(x=>x.id===sid):null;let code=site?.sic_code||'';
+ if(!code){const cid=el('customer_id')?.value;if(cid){const r=await db.from('customers').select('sic_code').eq('id',cid).maybeSingle();code=r.data?.sic_code||'';}}
+ if(code){f.value=code;f.dataset.auto='1';const h=f.closest('.field');let n=h?.querySelector('.sic-auto');if(h&&!n){n=document.createElement('div');n.className='sic-auto muted';n.style.fontSize='12px';h.appendChild(n);}if(n)n.textContent='✓ From '+(site?.sic_code?'the saved site':'the customer')+' – change it if this job is different.';}
+ else if(f.dataset.auto==='1'){f.value='';f.dataset.auto='';f.closest('.field')?.querySelector('.sic-auto')?.remove();}}catch(e){console.warn('sic fill',e);}}
+(function(){const o=window.applyCustomerSite;window.applyCustomerSite=applyCustomerSite=async function(){const r=await o.apply(this,arguments);if(!editingJobId)await jobSicFill();return r;};})();
+document.addEventListener('input',e=>{if(e.target?.id==='planned_sic_code'){e.target.dataset.auto='';e.target.closest('.field')?.querySelector('.sic-auto')?.remove();}});
+document.addEventListener('change',e=>{if(e.target?.id==='customer_id'&&!editingJobId)setTimeout(jobSicFill,900);});
 /* 24 Nov 2026: charge lines take several lines of text (Enter for a new line) – each line goes onto the Xero invoice */
 (function(){const st=document.createElement('style');st.textContent='textarea.jc-desc{width:100%;min-height:42px;resize:vertical;line-height:1.35;font:inherit;padding:9px 12px;overflow:hidden}';document.head.appendChild(st);
  new MutationObserver(()=>{document.querySelectorAll('textarea.jc-desc:not([data-sz])').forEach(t=>{t.dataset.sz=1;t.style.height='auto';t.style.height=t.scrollHeight+'px';});}).observe(document.documentElement,{childList:true,subtree:true});})();
