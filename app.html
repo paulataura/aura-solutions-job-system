@@ -8920,7 +8920,7 @@ async function ofSave(){const msg=el('ofMsg'),btn=el('ofSave'),j=activeJob;if(!O
   const siteAddr=[j.site_address,j.postcode].filter(Boolean).join(', ');
   const issues=val('ofIssues');
   const p={arrived_at:aI,completed_at:fI,left_site_at:fI,arrival_notes:v.arrival_notes||'Recorded by the office',
-   completion_sections:[{id:'main',scope_id:'main',work}],completion_notes:work,issues:issues?'Issue/revisit: '+issues:null,
+   completion_sections:(()=>{/* 26 Dec 2026: keep the photos and any other scope sections – only the work text changes */const cur=(Array.isArray(v?.completion_sections)?v.completion_sections:[]).map(x=>({...x}));const m=cur.find(x=>x&&(x.id==='main'||x.scope_id==='main'))||cur.find(x=>x&&x.id!=='__wtn_meta');if(m){m.work=work;return cur;}return [...cur,{id:'main',scope_id:'main',work}];})(),completion_notes:work,issues:issues?'Issue/revisit: '+issues:null,
    customer_signed_name:sign==='paper'?val('ofSignName'):null,customer_signed_at:sign==='paper'?fI:null,customer_unable_reason:sign==='none'?val('ofSignWhy'):null,
    waste_removed:waste,updated_at:now};
   if(waste){const u=val('ofUnit'),q=Number(val('ofQty')),kg=Number(val('ofKg'));
