@@ -4046,7 +4046,7 @@ const isMgmt=()=>['admin','manager'].includes(activeProfile?.role);
 const AURA_NAV=[
  {g:'Work',items:[['jobs','☰','Job Centre'],['todo','✅','My to-do list'],['calendar','▦','Calendar'],['contracts','📑','Contracts'],['reports','📝','Reports due'],['telemetry','📡','Telemetry']]},
  {g:'Customers',items:[['customers','👥','Customers & sites'],['forms','✉','Customer forms'],['ratecard','£','Rate card']]},
- {g:'Finance',admin:true,items:[['finance','💷','Finance & POs'],['suppliers','🏭','Suppliers'],['xero','🔗','Xero']]},
+ {g:'Finance',admin:true,items:[['finance','💷','Finance & POs'],['salesinv','📤','Sales & other invoices'],['suppliers','🏭','Suppliers'],['xero','🔗','Xero']]},
  {g:'Setup',items:[['people','♟','People & assignment'],['disposal','🚛','Disposal sites'],['jobtypes','⚙','Job types',true]]}];
 let auraNavCurrent='jobs';
 let auraNavOpen=(()=>{try{return JSON.parse(localStorage.getItem('auraNavOpen')||'{}');}catch(_){return {};}})();
@@ -4062,10 +4062,11 @@ function renderAuraNav(){if(!isMgmt()){document.body.classList.remove('aura-nav'
  let at=el('auraAttn');if(!at){at=document.createElement('div');at.id='auraAttn';el('appMain')?.prepend(at);}renderAttention();}
 function auraDrawer(open){el('auraDrawer')?.classList.toggle('open',!!open);}
 async function navGo(key){if(key==='todo'){auraDrawer(false);return tdOpen();}auraDrawer(false);window.__attnFilter=null;const inDash=!el('dash')?.classList.contains('hidden');if(!inDash){showDashboard();await new Promise(r=>setTimeout(r,50));}
- const mode={reports:'contracts',forms:'customers',suppliers:'finance',xero:'finance'}[key]||key;window.__navKey=key;try{setCentreMode(mode);}finally{window.__navKey=null;}auraNavCurrent=key;
+ const mode={reports:'contracts',forms:'customers',suppliers:'finance',xero:'finance',salesinv:'finance'}[key]||key;window.__navKey=key;try{setCentreMode(mode);}finally{window.__navKey=null;}auraNavCurrent=key;
  if(key==='jobs'&&typeof setJobView==='function')setJobView('active');
  if(key==='forms')setTimeout(()=>el('custFormsBox')?.scrollIntoView({behavior:'smooth'}),350);
  if(key==='suppliers')setTimeout(()=>{financeTab='suppliers';if(typeof renderFinance==='function')renderFinance();},700);
+ if(key==='salesinv'){financeTab='sales';const go=async(n)=>{if(!financeData&&n<20)return setTimeout(()=>go(n+1),400);financeTab='sales';try{await siLoad();}catch(_){}renderFinance();};setTimeout(()=>go(0),300);}
  if(key==='xero')setTimeout(()=>el('xeroBox')?.scrollIntoView({behavior:'smooth'}),900);
  if(key==='reports'){contractsView.filter='reports';renderContractsPage();}
  renderAuraNav();window.scrollTo({top:0});}
