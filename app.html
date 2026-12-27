@@ -9284,6 +9284,8 @@ setTimeout(()=>{if(el('carrier_name'))carriersWire();},4000);
  const o=window.hireLoad;window.hireLoad=hireLoad=async function(){const f=isFinanceAdmin();const r=await o.apply(this,arguments);fin=f;return r;};}catch(e){console.warn(e);}})();
 /* 26 Dec 2026: one-off invoices – the Xero codes and VAT rates are loaded before the form opens, and the totals show VAT */
 (function(){const o=window.siEdit;window.siEdit=siEdit=async function(){try{await loadXeroOpts();}catch(_){}const r=o.apply(this,arguments);siTot();return r;};})();
+/* 27 Dec 2026: messages from the last job (e.g. "Job status updated to Closed") don't carry over to the next job opened */
+(function(){const o=window.openJob;window.openJob=openJob=async function(){['managementReviewMsg','detailMsg','cleanOperatorMsg','apcMsg'].forEach(i=>{const e=el(i);if(e)e.innerHTML='';});return o.apply(this,arguments);};})();
 /* 24 Nov 2026: charge lines take several lines of text (Enter for a new line) – each line goes onto the Xero invoice */
 (function(){const st=document.createElement('style');st.textContent='textarea.jc-desc{width:100%;min-height:42px;resize:vertical;line-height:1.35;font:inherit;padding:9px 12px;overflow:hidden}';document.head.appendChild(st);
  new MutationObserver(()=>{document.querySelectorAll('textarea.jc-desc:not([data-sz])').forEach(t=>{t.dataset.sz=1;t.style.height='auto';t.style.height=t.scrollHeight+'px';});}).observe(document.documentElement,{childList:true,subtree:true});})();
