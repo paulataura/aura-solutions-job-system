@@ -8804,6 +8804,8 @@ function coFilled(a){return !!a&&((a.v!=null&&String(a.v).trim()!=='')||(a.note&
 async function coCard(html,rep,j){const E=auraDocEsc,A=rep.answers||{},t=rep.template,urls=await tpDocUrls(rep);
  let vis={};try{vis=(await db.from('job_visits').select('customer_signature,customer_unable_reason,waste_removed').eq('job_id',j.id).order('created_at',{ascending:false}).limit(1)).data?.[0]||{};}catch(_){}
  let comp=[];try{const used=new Set(Object.values(A).flatMap(a=>a?.files||[]));const fr=await db.from('job_files').select('id,storage_path').eq('job_id',j.id).eq('file_type','completion_photo');const L=(fr.data||[]).filter(f=>!used.has(f.id));if(L.length){const sg=await db.storage.from('job-files').createSignedUrls(L.map(f=>f.storage_path),3600);comp=(sg.data||[]).map(x=>x.signedUrl).filter(Boolean);}}catch(_){}
+ /* 29 Dec 2026: progress / work photos always go on the call-out card too (they were dropped with the old work box) */
+ let prog=[],progPlaced=false;try{const used=new Set(Object.values(A).flatMap(a=>a?.files||[]));const fr=await db.from('job_files').select('id,storage_path,created_at').eq('job_id',j.id).in('file_type',['progress_photo','work_photo']).order('created_at');const L=(fr.data||[]).filter(f=>!used.has(f.id));if(L.length){const sg=await db.storage.from('job-files').createSignedUrls(L.map(f=>f.storage_path),3600);prog=(sg.data||[]).map(x=>x.signedUrl).filter(Boolean);}}catch(_){}
  const doc=new DOMParser().parseFromString(html,'text/html');const secs=[...doc.querySelectorAll('section.sec')];const byT=re=>secs.find(x=>re.test(x.querySelector('h2')?.textContent||''));
  const photos=L=>L.length?'<div class="cophotos'+(L.length===1?' one':'')+'">'+L.map(u=>'<img src="'+E(u)+'" alt="">').join('')+'</div>':'';
  const isRec=it=>/recommend/i.test(it.label),isLeft=it=>/station left/i.test(it.label);
@@ -8825,9 +8827,11 @@ async function coCard(html,rep,j){const E=auraDocEsc,A=rep.answers||{},t=rep.tem
   let txt=kv(its),ph=pics(its);
   if(its.some(isLeft)){const lt=its.find(isLeft),v=String(A[lt.id]?.v||'');if(v){const c=/normal/i.test(v)?'ok':/temporar/i.test(v)?'warn':'bad';txt='<div class="costat '+c+'">Station left: '+E(v)+'</div>'+txt;}
    if(comp.length)ph+=photos(comp);}
+   if(prog.length&&!progPlaced&&/work/i.test(s.title||'')){ph+=photos(prog);progPlaced=true;}
   const inner=side(txt,ph);
   if(!inner.trim())return;const sec=mk(s.title,inner,'keep');anchor.after(sec);anchor=sec;
   const rec=its.find(it=>isRec(it)&&coFilled(A[it.id]));if(rec){const r=mk('Recommendations','<div class="corec"><div class="corech">⚠️ Additional work recommended</div>'+E(String(A[rec.id].v).trim()).replace(/\n{2,}/g,'</p><p>').replace(/\n/g,'<br>').replace(/^/,'<p>')+'</p></div>','keep warnsec');anchor.after(r);anchor=r;}});
+ if(prog.length&&!progPlaced){const sec=mk('Progress photos',side('',photos(prog)),'keep');anchor.after(sec);anchor=sec;progPlaced=true;}
  /* 3. drop the old free-text work / issues boxes (and waste when none was removed) */
  [byT(/^\s*\d*\s*work carried out/i),byT(/issues \/ revisit/i)].forEach(x=>x&&x!==anchor&&!x.isConnected===false&&x.remove());
  const ws=byT(/waste/i);if(ws&&vis.waste_removed!==true)ws.remove();
