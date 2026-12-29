@@ -2385,6 +2385,8 @@ async function printJobCardV2(){
   s3=(v.completion_notes?'<div class="stage"><span class="lbl">Work completed</span><div>'+nl(v.completion_notes)+'</div></div>':'<div class="none">No work record.</div>')+photos(ofType('completion_photo'))+photos(ofType('job_attachment'));
  }
 
+ /* 29 Dec 2026: safety net - any progress / work / completion photo from this visit that is not linked to a scope still goes on the card */
+ if(sections.length){try{const linked=new Set(sections.flatMap(x=>[...(x.progress_photo_file_ids||[]),...(x.photo_file_ids||[]),x.progress_photo_file_id,x.photo_file_id].filter(Boolean)));const extra=files.filter(f=>/^(progress_photo|work_photo|completion_photo)$/.test(f.file_type)&&!linked.has(f.id)&&(!f.visit_id||!v.id||f.visit_id===v.id));if(extra.length)s3+='<div class="stage"><span class="lbl">Further photos</span>'+photos(extra)+'</div>';}catch(_){}}
  /* 4. issues */
  const tpOut=(tpNote.match(/Works (?:partly|not) completed\.(?: Outstanding: ([\s\S]*?))?(?= Their | Times |$)/)||[]);
  const s4=tp?(tpOut[0]?'<div class="flag">'+nl(tpOut[0].replace(/\s*$/,''))+'</div>':'<div class="okline">All works completed.</div>'):noIssues&&!otherIssue?'<div class="okline">No issues reported and no revisit needed.</div>'
